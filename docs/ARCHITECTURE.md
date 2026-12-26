@@ -1,0 +1,250 @@
+# PolyDock architecture
+
+Status: Phase 0 blueprint, for review. Versions checked on 2026-12-26.
+
+## 1. Overview
+
+```mermaid
+flowchart LR
+  subgraph Phone["Android app (com.polydock.app)"]
+    UI[Compose UI] --> HostA[Module host<br/>Foreground Service]
+    HostA --> ModA[13 feature modules]
+    ModA --> TA[Transport]
+  end
+  subgraph PC["Windows app (PolyDock.Server)"]
+    TB[Transport] --> HostB[Module host]
+    HostB --> ModB[13 feature modules]
+    WPF[WPF tray UI] --> HostB
+  end
+  TA -- "TLS/TCP: control, bulk" --> TB
+  TA <-- "Wi-Fi: AEAD over UDP<br/>USB: AEAD datagrams over TLS/TCP" --> TB
+```
+
+The phone always connects to the PC. This works the same over Wi-Fi and `adb reverse`.
+
+## 2. Repository tree
+
+Module projects are created in the phase that implements them, not as empty stubs.
+
+```
+PolyDock/
+├─ version.json
+├─ CLAUDE.md
+├─ CHANGELOG.md
+├─ .gitignore, .gitattributes, .editorconfig          (Phase 1)
+├─ docs/
+│  ├─ ARCHITECTURE.md
+│  └─ PROTOCOL.md
+├─ scripts/
+│  ├─ bump-version.ps1
+│  └─ usb-reverse.ps1                                 (Phase 1)
+├─ protocol/
+│  ├─ proto/polydock/v1/        control.proto, features/*.proto
+│  └─ testvectors/              golden bytes checked by both platforms
+├─ windows-server/
+│  ├─ PolyDock.slnx
+│  ├─ global.json, Directory.Build.props, Directory.Packages.props
+│  ├─ src/
+│  │  ├─ PolyDock.Server/                 WPF app, tray, pairing, settings, About
+│  │  ├─ PolyDock.Server.Core/            IFeatureModule, module host, sessions
+│  │  ├─ PolyDock.Server.Protocol/        generated messages, packet codec
+│  │  ├─ PolyDock.Server.Transport/       TLS, UDP, tunnel, discovery, USB helper
+│  │  └─ Modules/PolyDock.Server.Modules.<Name>/
+│  ├─ native/PolyDock.VirtualCamera/      C++ media source (Phase 6)
+│  └─ tests/
+└─ android-client/
+   ├─ settings.gradle.kts, build.gradle.kts, gradle/libs.versions.toml
+   ├─ app/                        activity, navigation, service, About
+   ├─ core/module/                IFeatureModule, module host
+   ├─ core/protocol/              generated messages, packet codec
+   ├─ core/transport/             TLS, UDP, tunnel, discovery, pairing
+   └─ feature/<name>/
+```
+
+Module names (`<name>`): `input`, `macropad`, `presenter`, `media`, `clipboard`,
+`fileshelf`, `notifications`, `tablet`, `microphone`, `speaker`, `controller`,
+`webcam`, `display`.
+
+## 3. Module contract
+
+```csharp
+public enum FeatureState { Ready, Degraded, Unavailable }
+
+public sealed record FeatureAvailability(FeatureState State, string? Reason, string? SetupGuideId);
+
+public interface IFeatureModule : IAsyncDisposable
+{
+    string Id { get; }
+    Task<FeatureAvailability> ProbeAsync(CancellationToken ct);   // drivers, OS version
+    Task StartAsync(IModuleContext context, CancellationToken ct);
+    Task StopAsync(CancellationToken ct);                          // release all held input
+}
+```
+
+```kotlin
+enum class FeatureState { READY, DEGRADED, UNAVAILABLE }
+
+data class FeatureAvailability(val state: FeatureState, val reason: String?, val setupGuideId: String?)
+
+interface IFeatureModule {
+    val id: String
+    suspend fun probe(): FeatureAvailability      // permissions, hardware
+    suspend fun start(context: ModuleContext)
+    suspend fun stop()
+}
+```
+
+The module context offers: send and receive control messages, open a datagram stream,
+open a bulk transfer, settings storage and logging. The host catches module exceptions,
+marks that module unavailable and keeps running. Availability is exchanged at session
+start, so the phone can grey out a feature the PC cannot provide and show why.
+
+## 4. Feature map
+
+| # | Module | Channel | Windows | Android | Phase |
+|---|---|---|---|---|---|
+| 1 | microphone | datagram up | Concentus decode, WASAPI render to virtual cable | `AudioRecord`, `MediaCodec` Opus | 4 |
+| 2 | speaker | datagram down | WASAPI loopback, Concentus encode | `MediaCodec` Opus, `AudioTrack` | 4 |
+| 3 | controller | datagram up | VIIPER, ViGEmBus, vJoy, `SendInput` | Compose canvas, sensors | 5 |
+| 4 | macropad | control | `SendInput`, process launch, Core Audio, PowerShell | Compose grid | 2 |
+| 5 | input | control + datagram up | `SendInput` | multi-touch, IME | 2 |
+| 6 | presenter | control + datagram up | `SendInput`, click-through overlay | gyroscope | 2 |
+| 7 | tablet | datagram up | `InjectSyntheticPointerInput` (`PT_PEN`) | `MotionEvent` stylus axes | 3 |
+| 8 | webcam | datagram up | MF H.264 decode, `MFCreateVirtualCamera` | CameraX, `MediaCodec` | 6 |
+| 9 | display | datagram both | DXGI duplication, MF encode, `PT_TOUCH` | `MediaCodec`, `SurfaceView` | 6 |
+| 10 | clipboard | control + bulk | `AddClipboardFormatListener` | share action, QS tile | 3 |
+| 11 | fileshelf | control + bulk | drop zone, resumable writes | share sheet | 3 |
+| 12 | notifications | control | WinRT toasts | `NotificationListenerService` | 3 |
+| 13 | media | control + bulk | SMTC session manager, `IAudioSessionManager2` | Compose sliders | 2 |
+
+## 5. Platform constraints that shape the design
+
+| Constraint | Effect on PolyDock |
+|---|---|
+| `adb reverse` forwards stream sockets, not UDP | USB mode tunnels datagrams over dedicated TCP connections (PROTOCOL.md §7). Latency can spike under load because TCP retransmits and queues. |
+| USB mode needs USB debugging on, `adb.exe` on the PC, and sometimes a vendor USB driver | "Zero-driver" is not guaranteed for every phone. The setup guide must say so. |
+| ViGEmBus is retired (no further updates) | Backend order: VIIPER, then an already-installed ViGEmBus. VIIPER needs the `usbip-win2` driver. |
+| VIIPER server is GPL-3.0, its client library MIT | Run the server as a separate process. Do not link `libVIIPER`. Review the licence before bundling it in an installer. |
+| `MFCreateVirtualCamera` needs Windows 11 (build 22000) | On Windows 10 the webcam module offers only the OBS Virtual Camera fallback. |
+| The virtual camera is a COM DLL registered in HKLM and loaded by Frame Server as Local Service | Native C++ DLL, admin rights at install, cross-account shared memory for frames. |
+| Android 17 blocks LAN access for apps targeting SDK 37 without `ACCESS_LOCAL_NETWORK` | Request it at first Wi-Fi setup. If denied, offer USB mode or the system service picker. |
+| Android 10+ blocks background clipboard reads | Phone-to-PC sync needs a foreground action: share, button, or a tile that opens a transparent activity. |
+| Microphone and camera foreground services must start while the app is visible | The user starts these features from the app; they cannot be started remotely by the PC. |
+| Android 15+ may hide one-time codes from notification listeners | Some mirrored notifications show redacted text. |
+| Windows blocks input injection into elevated windows from a normal process | Show a hint when an elevated window has focus. Do not run the server elevated by default. |
+| Windows 10 has no supported TLS 1.3 in SChannel | Require TLS 1.2 or later, with 1.3 used on Windows 11. |
+
+The LAN permission, ViGEmBus, VIIPER and virtual camera rows were checked on the web.
+The others come from platform knowledge; confirm each in the phase that depends on it.
+
+Minimum targets: Android 10 (`minSdk 29`, which has a platform Opus encoder) and
+Windows 10 1809 (build 17763, for synthetic pointer injection).
+
+## 6. Optional drivers
+
+| Driver | Used by | If missing |
+|---|---|---|
+| usbip-win2 + VIIPER, or ViGEmBus | controller (Xbox, PlayStation) | Gamepad presets disabled; keyboard/mouse presets still work |
+| vJoy (maintained fork) | controller (wheel, flight) | Offer mapping onto an Xbox pad |
+| VB-Cable or Virtual Audio Driver | microphone | Module disabled with setup guide |
+| Virtual Display Driver | display | Module disabled with setup guide |
+| OBS Virtual Camera | webcam on Windows 10 | Module disabled with setup guide |
+
+## 7. Security
+
+- Pairing and session authentication: PROTOCOL.md §3 and §4.
+- Secrets at rest: DPAPI (Windows), Android Keystore-wrapped storage (Android).
+- The PC listens on private networks only; the installer adds matching firewall rules.
+- Macros live on the PC. Approval is bound to a SHA-256 of the script, including the
+  contents of any referenced script file, and is checked again before each run.
+- Received file names are sanitised and confined to the shelf folder.
+- Logs never contain keystrokes, clipboard contents, notification text or keys.
+- A paired device can type on the PC, so the tray UI lists devices and can revoke them.
+
+## 8. Performance rules
+
+- One receive loop per socket; buffers come from a pool and are returned after use.
+- Real-time queues are short and drop the oldest item instead of growing.
+- UI threads never touch sockets or codecs.
+- Platform crypto APIs may still allocate small objects per packet on Android (GCM
+  parameter specs). Measure in Phase 4 before optimising.
+
+## 9. Versioning integration (implemented in Phase 1)
+
+- **Android:** `app/build.gradle.kts` reads `../version.json` through the configuration
+  cache friendly `providers.fileContents`, then sets `versionName`, `versionCode`,
+  `BuildConfig.CODENAME` and `BuildConfig.PROTOCOL_VERSION`.
+- **Windows:** `Directory.Build.props` reads `../version.json` and sets `Version`,
+  `InformationalVersion`, `FileVersion` (`X.Y.Z.versionCode`) and assembly metadata.
+  `IncludeSourceRevisionInInformationalVersion` is `false`. A build target writes
+  `AppVersion.g.cs`.
+- A missing or malformed field fails the build.
+
+## 10. Dependency versions
+
+**None of these has been restored or built yet.** Phase 1 starts by restoring both
+solutions and correcting anything that fails.
+
+Evidence: **O** official or registry page, **T** Git release tag (the published package
+is assumed to match), **S** third-party report, **U** not checked.
+
+### Android
+
+| Component | Version | Evidence |
+|---|---|---|
+| Kotlin + Compose compiler plugin | 2.5.0 | O |
+| Android Gradle Plugin | 9.5.3 | S (9.5 requirements: O) |
+| Gradle wrapper | 9.9.4 | O |
+| JDK | 17 | O |
+| compileSdk / targetSdk / minSdk | 37.1 / 37 / 29 | S / choice / choice |
+| Compose BOM (Compose 1.13.1, Material 3 1.5.0) | 2026.12.00 | O |
+| androidx.core | 1.20.0 | O |
+| androidx.activity (compose) | 1.13.1 | O |
+| androidx.lifecycle | 2.11.1 | O |
+| androidx.navigation3 | 1.2.2 | O |
+| androidx.datastore | 1.3.0 | O |
+| androidx.camera | 1.7.0 | O |
+| kotlinx.coroutines | 1.11.0 | T |
+| kotlinx.serialization (controller profiles) | 1.13.0 | T |
+| protobuf-javalite and protoc | 4.37.1 | T |
+| protobuf-gradle-plugin | 0.10.1 | T |
+| bcprov-jdk18on (J-PAKE) | 1.87 | T |
+| com.google.zxing:core | 3.6.0 | T |
+| junit | 4.13.2 | T |
+
+Notes:
+- AGP 9 has built-in Kotlin, so do not apply `org.jetbrains.kotlin.android`. Put
+  `kotlin-gradle-plugin:2.5.0` on the root buildscript classpath to select Kotlin 2.5.0.
+- Kotlin 2.5.0 is fully tested with Gradle up to 9.8.1. Gradle 9.9.4 is chosen for
+  its security fixes; if it causes trouble, fall back to 9.8.2, which lacks them.
+- Compatibility of protobuf-gradle-plugin 0.10.1 with AGP 9.5 is unconfirmed.
+
+### Windows
+
+| Component | Version | Evidence |
+|---|---|---|
+| .NET SDK / runtime | 10.0.405 / 10.0.16 | O |
+| Target framework | `net10.0-windows10.0.22621.0` | choice |
+| CommunityToolkit.Mvvm | 8.4.2 | T |
+| Microsoft.Extensions.Hosting | 10.0.x (pin at first restore) | U |
+| Google.Protobuf | 3.37.1 | O |
+| Grpc.Tools (protoc for C#) | 2.86.0 | S |
+| BouncyCastle.Cryptography (J-PAKE) | 2.7.0 | O |
+| H.NotifyIcon.Wpf | 2.4.1 | T |
+| QRCoder | 1.10.0 | T |
+| NAudio | 3.4.0 | T |
+| Concentus | 2.2.2 | O |
+| Vortice.Direct3D11 / DXGI / MediaFoundation | 3.8.3 | O (MediaFoundation only) |
+| Viiper.Client | 0.10.1 | O |
+| Nefarius.ViGEm.Client (legacy backend) | pin in Phase 5 | U |
+| xunit.v3 | 4.0.4 | O |
+
+xunit.v3 4.x runs on Microsoft Testing Platform, so `global.json` must select that
+test runner. NAudio 3 renames the WASAPI classes, so NAudio 2 samples will not apply.
+
+## 11. Testing
+
+- Unit tests on both platforms for packet codec, replay window, nonce construction,
+  framing, version parsing and pairing.
+- Cross-platform golden vectors, plus a C#/Java J-PAKE interoperability test in Phase 1.
+- Each phase ends with a manual Wi-Fi and USB checklist on real hardware.

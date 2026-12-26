@@ -1,0 +1,73 @@
+# PolyDock: working rules for AI and human contributors
+
+PolyDock is an Android-to-Windows companion suite with 13 features.
+Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.json`.
+
+- Android package: `com.polydock.app`
+- Windows root namespace: `PolyDock.Server`
+- Design: `docs/ARCHITECTURE.md`. Wire format: `docs/PROTOCOL.md`.
+
+## Phase status
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Blueprint and versioning | Delivered, awaiting review |
+| 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | Not started |
+| 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | Not started |
+| 3 | Clipboard, file shelf, notifications, drawing tablet | Not started |
+| 4 | PC microphone, PC speaker | Not started |
+| 5 | Multi-mode controller and layout editor | Not started |
+| 6 | Webcam, second monitor, release packaging | Not started |
+
+**Work one phase at a time. Never start the next phase without the owner's approval.**
+
+## Working mode
+
+- With repository write access: edit files directly and list every file changed.
+- Without it: provide complete drop-in files with exact relative paths. Never use
+  placeholders such as `// ... existing code` unless a small patch was requested.
+- Never claim a command, build or test ran unless it did.
+
+## Layout
+
+```
+version.json  scripts/  protocol/  windows-server/  android-client/  docs/
+```
+
+## Versioning
+
+- `/version.json` is the only place release metadata is edited.
+- Release: `.\scripts\bump-version.ps1 -Version "0.2.0-beta" -Codename "Harbor"`
+- Raise `protocolVersion` (`-ProtocolVersion N`) for any incompatible wire change.
+- Never hardcode a version, codename or protocol number in source.
+
+## Engineering rules
+
+1. Every feature behaves the same over Wi-Fi and USB (`adb reverse`). Feature code
+   talks to the transport abstraction and never opens sockets itself.
+2. Phone initiates every connection. `adb reverse` carries TCP only, so USB mode
+   tunnels datagrams over TCP.
+3. Authenticate every session. All TCP is TLS; all datagrams are AES-256-GCM.
+   Drop anything unauthenticated without replying.
+4. Never reset a datagram sequence number inside a session (GCM nonce reuse).
+5. Creating, importing or editing a script macro needs approval on the PC. The
+   phone triggers macros by ID and can never send script text or a command line.
+6. One isolated `IFeatureModule` per feature per platform. Modules do not reference
+   each other. A module failure or missing driver disables that module only.
+7. No per-packet heap allocations in audio, video or input loops: use `ArrayPool<byte>`
+   on Windows and preallocated buffer pools on Android.
+8. Release all held keys, mouse buttons, pen, touch and controller state when a
+   session drops.
+9. Add golden test vectors in `protocol/testvectors` for every binary layout.
+
+## Out of scope
+
+No power or privacy controls (lock, sleep, shutdown, Wake-on-LAN, ring phone) and no
+live PC hardware monitor. Only the 13 specified features.
+
+## Commands (valid from Phase 1)
+
+```powershell
+dotnet test windows-server/PolyDock.slnx
+cd android-client; .\gradlew.bat test assembleDebug
+```
