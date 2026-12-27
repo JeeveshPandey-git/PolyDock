@@ -1,0 +1,10 @@
+# LF everywhere, so golden vectors and generated files match on both platforms.
+* text=auto eol=lf
+
+# cmd.exe needs CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.jar binary
+*.png binary
+*.ico binary

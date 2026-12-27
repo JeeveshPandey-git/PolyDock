@@ -1,0 +1,11 @@
+<Window x:Class="PolyDock.Server.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="480" Height="240"
+        WindowStartupLocation="CenterScreen"
+        Background="#FF202020">
+    <!-- Placeholder shell. The tray icon and About screen arrive later in Phase 1. -->
+    <TextBlock x:Name="VersionText"
+               HorizontalAlignment="Center" VerticalAlignment="Center"
+               FontFamily="Segoe UI" FontSize="18" Foreground="#FFF3F3F3" />
+</Window>

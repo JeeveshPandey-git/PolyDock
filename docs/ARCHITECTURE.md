@@ -194,7 +194,7 @@ is assumed to match), **S** third-party report, **U** not checked.
 |---|---|---|
 | Kotlin + Compose compiler plugin | 2.5.0 | O |
 | Android Gradle Plugin | 9.5.3 | S (9.5 requirements: O) |
-| Gradle wrapper | 9.9.4 | O |
+| Gradle wrapper | 9.8.1 | O |
 | JDK | 17 | O |
 | compileSdk / targetSdk / minSdk | 37.1 / 37 / 29 | S / choice / choice |
 | Compose BOM (Compose 1.13.1, Material 3 1.5.0) | 2026.12.00 | O |
@@ -215,8 +215,12 @@ is assumed to match), **S** third-party report, **U** not checked.
 Notes:
 - AGP 9 has built-in Kotlin, so do not apply `org.jetbrains.kotlin.android`. Put
   `kotlin-gradle-plugin:2.5.0` on the root buildscript classpath to select Kotlin 2.5.0.
-- Kotlin 2.5.0 is fully tested with Gradle up to 9.8.1. Gradle 9.9.4 is chosen for
-  its security fixes; if it causes trouble, fall back to 9.8.2, which lacks them.
+- Gradle is pinned to 9.8.1 (owner decision, 2026-12-26). It is inside Kotlin 2.5.0's
+  fully tested range and above the 9.6.0 minimum of AGP 9.5.
+- Accepted risk: 9.8.1 lacks security fixes released in 9.9.x, listed at
+  https://blog.gradle.org/thirteen-gradle-vulnerabilities. Do not run Gradle in an
+  untrusted copy of this repository, and revisit the pin when Kotlin supports a
+  fixed Gradle.
 - Compatibility of protobuf-gradle-plugin 0.10.1 with AGP 9.5 is unconfirmed.
 
 ### Windows

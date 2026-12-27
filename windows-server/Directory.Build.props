@@ -1,0 +1,33 @@
+<Project>
+
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- /version.json is the only place release metadata is edited. -->
+  <PropertyGroup>
+    <PolyDockVersionFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../version.json'))</PolyDockVersionFile>
+    <_VersionJson Condition="Exists('$(PolyDockVersionFile)')">$([System.IO.File]::ReadAllText('$(PolyDockVersionFile)'))</_VersionJson>
+    <PolyDockVersionName>$([System.Text.RegularExpressions.Regex]::Match($(_VersionJson), '"versionName"\s*:\s*"(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)"').Groups[1].Value)</PolyDockVersionName>
+    <PolyDockVersionCode>$([System.Text.RegularExpressions.Regex]::Match($(_VersionJson), '"versionCode"\s*:\s*([1-9]\d*)').Groups[1].Value)</PolyDockVersionCode>
+    <PolyDockCodename>$([System.Text.RegularExpressions.Regex]::Match($(_VersionJson), '"codename"\s*:\s*"([A-Za-z0-9 -]+)"').Groups[1].Value)</PolyDockCodename>
+    <PolyDockProtocolVersion>$([System.Text.RegularExpressions.Regex]::Match($(_VersionJson), '"protocolVersion"\s*:\s*([1-9]\d*)').Groups[1].Value)</PolyDockProtocolVersion>
+    <_PolyDockVersionCore>$([System.Text.RegularExpressions.Regex]::Match('$(PolyDockVersionName)', '^\d+\.\d+\.\d+').Value)</_PolyDockVersionCore>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PolyDockVersionName)' != ''">
+    <Version>$(PolyDockVersionName)</Version>
+    <InformationalVersion>$(PolyDockVersionName)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <AssemblyVersion>$(_PolyDockVersionCore).0</AssemblyVersion>
+    <FileVersion>$(_PolyDockVersionCore).$(PolyDockVersionCode)</FileVersion>
+    <Product>PolyDock</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="Codename" Value="$(PolyDockCodename)" />
+    <AssemblyMetadata Include="ProtocolVersion" Value="$(PolyDockProtocolVersion)" />
+  </ItemGroup>
+
+</Project>

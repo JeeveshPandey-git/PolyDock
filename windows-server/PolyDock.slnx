@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PolyDock.Server/PolyDock.Server.csproj" />
+    <Project Path="src/PolyDock.Server.Core/PolyDock.Server.Core.csproj" />
+    <Project Path="src/PolyDock.Server.Protocol/PolyDock.Server.Protocol.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PolyDock.Server.Tests/PolyDock.Server.Tests.csproj" />
+  </Folder>
+</Solution>

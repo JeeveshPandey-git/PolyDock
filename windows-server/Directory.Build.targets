@@ -1,0 +1,36 @@
+<Project>
+
+  <Target Name="ValidatePolyDockVersion" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PolyDockVersionName)' == ''" Text="Missing or malformed 'versionName' in $(PolyDockVersionFile)" />
+    <Error Condition="'$(PolyDockVersionCode)' == ''" Text="Missing or malformed 'versionCode' in $(PolyDockVersionFile)" />
+    <Error Condition="'$(PolyDockCodename)' == ''" Text="Missing or malformed 'codename' in $(PolyDockVersionFile)" />
+    <Error Condition="'$(PolyDockProtocolVersion)' == ''" Text="Missing or malformed 'protocolVersion' in $(PolyDockVersionFile)" />
+  </Target>
+
+  <!-- Projects that set GenerateAppVersion get a PolyDock.Server.AppVersion class. %3B is a semicolon.
+       No backslashes in the lines: MSBuild rewrites them to slashes on non-Windows hosts. -->
+  <Target Name="GeneratePolyDockAppVersion" Condition="'$(GenerateAppVersion)' == 'true'"
+          BeforeTargets="BeforeCompile;CoreCompile" DependsOnTargets="ValidatePolyDockVersion">
+    <PropertyGroup>
+      <_AppVersionFile>$(IntermediateOutputPath)AppVersion.g.cs</_AppVersionFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AppVersionLine Include="// &lt;auto-generated /&gt;" />
+      <_AppVersionLine Include="namespace PolyDock.Server%3B" />
+      <_AppVersionLine Include="public static class AppVersion" />
+      <_AppVersionLine Include="{" />
+      <_AppVersionLine Include="    public const string VersionName = &quot;$(PolyDockVersionName)&quot;%3B" />
+      <_AppVersionLine Include="    public const int VersionCode = $(PolyDockVersionCode)%3B" />
+      <_AppVersionLine Include="    public const string Codename = &quot;$(PolyDockCodename)&quot;%3B" />
+      <_AppVersionLine Include="    public const byte ProtocolVersion = $(PolyDockProtocolVersion)%3B" />
+      <_AppVersionLine Include="    public const string DisplayString = @&quot;PolyDock v$(PolyDockVersionName) (&quot;&quot;$(PolyDockCodename)&quot;&quot;)&quot;%3B" />
+      <_AppVersionLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_AppVersionFile)" Lines="@(_AppVersionLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_AppVersionFile)" />
+      <FileWrites Include="$(_AppVersionFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

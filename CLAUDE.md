@@ -34,6 +34,11 @@ Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.js
 version.json  scripts/  protocol/  windows-server/  android-client/  docs/
 ```
 
+## Toolchain
+
+- Gradle is pinned to `9.8.1` in `android-client/gradle/wrapper/gradle-wrapper.properties`.
+  Do not upgrade it without the owner's approval (see `docs/ARCHITECTURE.md` section 10).
+
 ## Versioning
 
 - `/version.json` is the only place release metadata is edited.

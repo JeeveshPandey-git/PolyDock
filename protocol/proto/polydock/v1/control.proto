@@ -1,0 +1,181 @@
+// PolyDock control protocol. Framing and rules: docs/PROTOCOL.md.
+// Never reuse or renumber a field. Adding optional fields needs no protocolVersion bump.
+syntax = "proto3";
+
+package polydock.v1;
+
+option java_package = "com.polydock.protocol.v1";
+option java_multiple_files = true;
+option csharp_namespace = "PolyDock.Server.Protocol.V1";
+
+message Envelope {
+  uint32 request_id = 1;  // 0 = no reply expected
+  oneof body {
+    Hello hello = 10;
+    Challenge challenge = 11;
+    Auth auth = 12;
+    AuthOk auth_ok = 13;
+    VersionMismatch version_mismatch = 14;
+    PairingMessage pairing = 15;
+    Ping ping = 16;
+    Pong pong = 17;
+    Error error = 18;
+    FeatureStatus feature_status = 19;
+    StreamControl stream = 20;
+  }
+  // Feature messages are added from field 100 in the phase that implements them.
+}
+
+// ---- Session setup (PROTOCOL.md section 4) ----
+
+enum ConnectionRole {
+  CONNECTION_ROLE_UNSPECIFIED = 0;
+  CONNECTION_ROLE_PAIRING = 1;
+  CONNECTION_ROLE_CONTROL = 2;
+  CONNECTION_ROLE_BULK = 3;
+  CONNECTION_ROLE_TUNNEL_REALTIME = 4;
+  CONNECTION_ROLE_TUNNEL_VIDEO = 5;
+}
+
+// Hello and VersionMismatch must stay readable by every protocol version,
+// otherwise a mismatched peer cannot be told what to update.
+message Hello {
+  ConnectionRole role = 1;
+  string device_id = 2;
+  bytes client_nonce = 3;  // 32 bytes
+  uint32 protocol_version = 4;
+  string version_name = 5;
+  string codename = 6;
+  uint32 session_id = 7;  // BULK and tunnel connections only
+}
+
+message Challenge {
+  bytes server_nonce = 1;  // 32 bytes
+  uint32 protocol_version = 2;
+  string version_name = 3;
+  string codename = 4;
+}
+
+message Auth {
+  bytes mac = 1;
+}
+
+message AuthOk {
+  bytes mac = 1;
+  uint32 session_id = 2;
+  bytes udp_secret = 3;  // 32 bytes, CONTROL connections only
+}
+
+message VersionMismatch {
+  uint32 server_protocol_version = 1;
+  string server_version_name = 2;
+  uint32 client_protocol_version = 3;
+  string client_version_name = 4;
+}
+
+// ---- Pairing (PROTOCOL.md section 3) ----
+
+message PairingMessage {
+  oneof step {
+    PairingChallenge challenge = 1;
+    QrProof qr_proof = 2;
+    JPakeRound1 jpake_round1 = 3;
+    JPakeRound2 jpake_round2 = 4;
+    JPakeConfirm jpake_confirm = 5;
+    PairingComplete complete = 6;
+  }
+}
+
+message PairingChallenge {
+  bytes server_nonce = 1;  // 32 bytes
+}
+
+message QrProof {
+  bytes mac = 1;  // HMAC-SHA256 keyed with the QR one-time secret
+}
+
+// Big integers are unsigned big-endian.
+message SchnorrProof {
+  bytes v = 1;
+  bytes r = 2;
+}
+
+message JPakeRound1 {
+  string participant_id = 1;
+  bytes gx1 = 2;
+  bytes gx2 = 3;
+  SchnorrProof proof_x1 = 4;
+  SchnorrProof proof_x2 = 5;
+}
+
+message JPakeRound2 {
+  string participant_id = 1;
+  bytes a = 2;
+  SchnorrProof proof = 3;
+}
+
+message JPakeConfirm {
+  string participant_id = 1;
+  bytes mac_tag = 2;
+}
+
+message PairingComplete {
+  bytes pairing_key = 1;  // 32 bytes, sent PC to phone inside TLS
+  string server_id = 2;
+}
+
+// ---- Session messages ----
+
+message Ping {
+  uint64 sent_at_us = 1;
+}
+
+message Pong {
+  uint64 ping_sent_at_us = 1;
+  uint64 received_at_us = 2;
+  uint64 sent_at_us = 3;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_UNAUTHENTICATED = 1;
+  ERROR_CODE_RATE_LIMITED = 2;
+  ERROR_CODE_PAIRING_CLOSED = 3;
+  ERROR_CODE_PAIRING_FAILED = 4;
+  ERROR_CODE_UNSUPPORTED = 5;
+  ERROR_CODE_INTERNAL = 6;
+}
+
+message Error {
+  ErrorCode code = 1;
+  string message = 2;
+}
+
+enum FeatureState {
+  FEATURE_STATE_UNSPECIFIED = 0;
+  FEATURE_STATE_READY = 1;
+  FEATURE_STATE_DEGRADED = 2;
+  FEATURE_STATE_UNAVAILABLE = 3;
+}
+
+message FeatureStatus {
+  string feature_id = 1;
+  FeatureState state = 2;
+  string reason = 3;
+  string setup_guide_id = 4;
+}
+
+enum StreamAction {
+  STREAM_ACTION_UNSPECIFIED = 0;
+  STREAM_ACTION_START = 1;
+  STREAM_ACTION_STOP = 2;
+  STREAM_ACTION_UPDATE = 3;
+  STREAM_ACTION_REQUEST_KEYFRAME = 4;
+}
+
+// Media parameters are added by the phases that stream audio and video.
+message StreamControl {
+  StreamAction action = 1;
+  uint32 stream_type = 2;
+  uint32 stream_id = 3;
+}

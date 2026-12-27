@@ -1,0 +1,32 @@
+# Build output
+bin/
+obj/
+build/
+out/
+TestResults/
+
+# IDEs
+.vs/
+.idea/
+*.iml
+*.user
+*.suo
+
+# Android and Gradle
+.gradle/
+.kotlin/
+local.properties
+captures/
+*.apk
+*.aab
+
+# Never commit signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+
+# OS
+Thumbs.db
+.DS_Store
