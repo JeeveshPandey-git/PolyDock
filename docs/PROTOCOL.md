@@ -47,6 +47,54 @@ each side saw, so a machine in the middle fails. Three failures invalidate the P
 On success the PC generates a random 256-bit **pairing key**, sends it inside TLS, and
 both sides store it with the peer's ID. Unpairing deletes it.
 
+### 3.1 QR text
+
+```
+polydock://pair?v=<protocolVersion>&id=<serverId>&h=<ip>,<ip>&p=<tcp port>&fp=<fingerprint>&s=<secret>
+```
+
+`fp` and `s` are base64url without padding. `h` lists the PC's IPv4 addresses and may be
+empty; the phone then finds the PC by `id` through discovery.
+
+### 3.2 Messages
+
+```
+phone -> Hello { role = PAIRING, device_id, device_name, client_nonce, protocol_version,
+                 version_name, codename }
+PC    -> pairing.challenge { server_nonce }
+QR:   phone -> qr_proof { mac }
+PIN:  phone -> jpake_round1,  PC -> jpake_round1
+      phone -> jpake_round2,  PC -> jpake_round2
+      phone -> jpake_confirm, PC -> jpake_confirm
+PC    -> pairing.complete { pairing_key, server_id }
+```
+
+`device_id` is 1 to 64 characters of `A-Z a-z 0-9 - _`. `device_name` is only shown in the
+PC's device list. The phone confirms first, so a wrong guess learns nothing about the PIN.
+
+The PC refuses with `Error` and closes: `PAIRING_CLOSED` (screen not open, or the code
+expired or was used) or `PAIRING_FAILED` (wrong code, or no PIN attempts left). A PIN
+attempt is counted when the exchange starts, so abandoned exchanges count too.
+
+### 3.3 Encodings
+
+`LP(a, b, ...)` is each field as a `u32` length followed by its bytes. Strings are UTF-8 and
+a number inside `LP` is a `u32`.
+
+- J-PAKE participant IDs: `polydock-phone:<device_id>` and `polydock-pc:<server_id>`.
+- The J-PAKE password is the six ASCII digits of the PIN. Big integers travel unsigned
+  big-endian. Round payloads and proofs are those of BouncyCastle's `JPakeParticipant`, so
+  use that library on both sides.
+- `qr_proof = HMAC-SHA256(secret, LP("polydock pair qr", device_id, client_nonce,
+  server_nonce, fingerprint))`
+- `confirmation_key = SHA-256(LP("polydock pair jpake key", K))`, where `K` is the J-PAKE
+  keying material, unsigned big-endian.
+- `jpake_confirm.mac_tag = HMAC-SHA256(confirmation_key, LP(sender, phone participant ID,
+  PC participant ID, client_nonce, server_nonce, fingerprint))`, where `sender` is `"phone"`
+  or `"pc"`.
+
+Golden values: `protocol/testvectors/auth-v1.properties`.
+
 ## 4. Session authentication (every connection)
 
 ```
@@ -58,8 +106,11 @@ PC    -> AuthOk     { mac = HMAC-SHA256(pairing_key, "server" || transcript),
                       session_id, udp_secret[32] }
 ```
 
-`transcript` = SHA-256 over the length-prefixed role, device ID, both nonces, both
-protocol versions and the certificate fingerprint.
+`transcript = SHA-256(LP(role, device_id, client_nonce, server_nonce,
+phone protocol_version, PC protocol_version, fingerprint))`, where `role` is the
+`ConnectionRole` number and `LP` is defined in section 3.3. A wrong `Auth`, including one
+from an unknown device, gets no reply; the connection just closes. A new `CONTROL`
+connection from a device replaces its old session.
 
 A `PAIRING` connection sends `Hello`, passes the version check and then follows §3
 instead of `Challenge` and `Auth`.
@@ -72,8 +123,11 @@ with both sides' version names and closes. Each app shows which side to update. 
 happens before authentication, so it works during pairing too. No mixed-version
 operation is attempted.
 
-Unauthenticated connections are closed after 5 seconds (`PAIRING`: when the code expires). Failed attempts are rate
-limited. Unauthenticated datagrams are dropped silently.
+Unauthenticated connections are closed after 5 seconds (`PAIRING`: when the code expires).
+Failed attempts, including version mismatches, are limited to 8 a minute per address.
+Before authentication a control message is at most 16 KiB. The PC only accepts loopback,
+private, link-local, unique-local and 100.64.0.0/10 addresses. Unauthenticated datagrams
+are dropped silently.
 
 ## 5. Control messages
 

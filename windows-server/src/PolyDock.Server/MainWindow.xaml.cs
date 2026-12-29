@@ -1,13 +1,6 @@
-using System.Windows;
-
 namespace PolyDock.Server;
 
-public partial class MainWindow : Window
+public partial class MainWindow : System.Windows.Window
 {
-    public MainWindow()
-    {
-        InitializeComponent();
-        Title = "PolyDock";
-        VersionText.Text = AppVersion.DisplayString;
-    }
+    public MainWindow() => InitializeComponent();
 }

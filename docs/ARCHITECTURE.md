@@ -229,12 +229,9 @@ Notes:
 |---|---|---|
 | .NET SDK / runtime | 10.0.405 / 10.0.16 | O |
 | Target framework | `net10.0-windows10.0.22621.0` | choice |
-| CommunityToolkit.Mvvm | 8.4.2 | T |
-| Microsoft.Extensions.Hosting | 10.0.x (pin at first restore) | U |
 | Google.Protobuf | 3.37.1 | O |
 | Grpc.Tools (protoc for C#) | 2.86.0 | S |
 | BouncyCastle.Cryptography (J-PAKE) | 2.7.0 | O |
-| H.NotifyIcon.Wpf | 2.4.1 | T |
 | QRCoder | 1.10.0 | T |
 | NAudio | 3.4.0 | T |
 | Concentus | 2.2.2 | O |
@@ -245,6 +242,9 @@ Notes:
 
 xunit.v3 4.x runs on Microsoft Testing Platform, so `global.json` must select that
 test runner. NAudio 3 renames the WASAPI classes, so NAudio 2 samples will not apply.
+
+The tray icon uses WinForms `NotifyIcon`, the view models use a small base class and the
+app wires its services by hand, so none of these needs a package.
 
 ## 11. Testing
 

@@ -1,0 +1,174 @@
+using System.IO;
+using System.Net.Sockets;
+using PolyDock.Server.Transport;
+
+namespace PolyDock.Server;
+
+/// <summary>Owns every long-lived service. No UI types, so view models can be built on it.</summary>
+public sealed class AppHost : IAsyncDisposable
+{
+    private static readonly TimeSpan UsbPollInterval = TimeSpan.FromSeconds(3);
+
+    private readonly SettingsStore _settingsStore;
+    private readonly ServerIdentity _identity;
+    private readonly AdbReverse _adb;
+    private DnsSdAdvertiser? _advertiser;
+    private CancellationTokenSource? _usbStop;
+    private Task _usbTask = Task.CompletedTask;
+
+    public AppHost(string dataDirectory, ISecretProtector protector)
+    {
+        DataDirectory = dataDirectory;
+        Log = new FileLog(Path.Combine(dataDirectory, "polydock.log"));
+        _settingsStore = new SettingsStore(dataDirectory);
+        Settings = _settingsStore.Load();
+        Devices = new PairedDeviceStore(dataDirectory, protector);
+        _identity = ServerIdentity.LoadOrCreate(dataDirectory, protector);
+        Server = new PolyDockServer(
+            new ServerOptions { TcpPort = Settings.TcpPort, UdpPort = Settings.UdpPort },
+            _identity, Devices, Pairing, Sessions, Log);
+        _adb = new AdbReverse(AdbReverse.FindAdb, new ProcessRunner(), Settings.TcpPort);
+    }
+
+    public string DataDirectory { get; }
+
+    public ILog Log { get; }
+
+    public ServerSettings Settings { get; private set; }
+
+    public PairedDeviceStore Devices { get; }
+
+    public PairingCoordinator Pairing { get; } = new();
+
+    public SessionRegistry Sessions { get; } = new();
+
+    public PolyDockServer Server { get; }
+
+    public bool IsRunning { get; private set; }
+
+    public string ServerStatus { get; private set; } = "Starting";
+
+    /// <summary>Raised on a background thread.</summary>
+    public event Action<string>? DiscoveryStatusChanged;
+
+    /// <summary>Raised on a background thread.</summary>
+    public event Action<UsbStatus>? UsbStatusChanged;
+
+    public void Start()
+    {
+        try
+        {
+            Server.Start();
+            IsRunning = true;
+            ServerStatus = "Ready for phones";
+        }
+        catch (SocketException exception)
+        {
+            ServerStatus = $"Not running: port {Settings.TcpPort} or {Settings.UdpPort} is unavailable ({exception.SocketErrorCode}).";
+            Log.Warn(ServerStatus);
+            return;
+        }
+
+        _ = AdvertiseAsync();
+        if (Settings.UsbModeEnabled) ApplyUsbMode();
+    }
+
+    private async Task AdvertiseAsync()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            _advertiser = new DnsSdAdvertiser();
+            var registered = await _advertiser.RegisterAsync(
+                _identity.ServerId, AppVersion.ProtocolVersion, AppVersion.VersionName, Server.TcpPort);
+            Publish(registered
+                ? "Visible to phones on this network"
+                : "Not discoverable. Pair with the QR code or type the address.");
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException
+            or System.Runtime.InteropServices.ExternalException or OverflowException)
+        {
+            Publish("Not discoverable. Pair with the QR code or type the address.");
+            Log.Warn($"Discovery failed: {exception.Message}");
+        }
+
+        void Publish(string status) => DiscoveryStatusChanged?.Invoke(status);
+    }
+
+    public IReadOnlyList<System.Net.IPAddress> LanAddresses() => LocalAddresses.Lan();
+
+    /// <summary>The text for the pairing QR code.</summary>
+    public string PairingText(PairingOffer offer) => new Protocol.PairingUri(
+        AppVersion.ProtocolVersion, _identity.ServerId, LanAddresses(), Server.TcpPort,
+        _identity.Fingerprint, offer.QrSecret).ToString();
+
+    public void SetUsbMode(bool enabled)
+    {
+        if (enabled == Settings.UsbModeEnabled) return;
+        Save(Settings with { UsbModeEnabled = enabled });
+        if (IsRunning) ApplyUsbMode();
+    }
+
+    public void SetKeepRunningInTray(bool keep) => Save(Settings with { KeepRunningInTray = keep });
+
+    private void Save(ServerSettings settings)
+    {
+        Settings = settings;
+        try
+        {
+            _settingsStore.Save(settings);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Settings were not saved: {exception.Message}");
+        }
+    }
+
+    // Called on one thread. Each change waits for the previous loop to finish.
+    private void ApplyUsbMode()
+    {
+        _usbStop?.Cancel();
+        var previous = _usbTask;
+        if (Settings.UsbModeEnabled)
+        {
+            var stop = _usbStop = new CancellationTokenSource();
+            _usbTask = Task.Run(() => PollUsbAsync(previous, stop.Token));
+        }
+        else
+        {
+            _usbTask = Task.Run(async () =>
+            {
+                await previous;
+                await _adb.RemoveAsync();
+                UsbStatusChanged?.Invoke(new UsbStatus(UsbState.Disabled, "USB mode is off"));
+            });
+        }
+    }
+
+    private async Task PollUsbAsync(Task previous, CancellationToken stop)
+    {
+        try
+        {
+            await previous;
+            while (!stop.IsCancellationRequested)
+            {
+                var status = await _adb.RefreshAsync(stop);
+                if (!stop.IsCancellationRequested) UsbStatusChanged?.Invoke(status);
+                await Task.Delay(UsbPollInterval, stop);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _usbStop?.Cancel();
+        await _usbTask;
+        await _adb.RemoveAsync();
+        if (_advertiser is not null && OperatingSystem.IsWindows()) await _advertiser.DisposeAsync();
+        await Server.DisposeAsync();
+        _identity.Dispose();
+    }
+}

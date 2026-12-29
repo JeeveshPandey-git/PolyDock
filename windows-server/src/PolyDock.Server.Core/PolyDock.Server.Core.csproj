@@ -6,4 +6,12 @@
     <GenerateAppVersion>true</GenerateAppVersion>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PolyDock.Server.Protocol\PolyDock.Server.Protocol.csproj" />
+  </ItemGroup>
+
 </Project>

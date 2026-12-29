@@ -11,8 +11,8 @@ Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.js
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Blueprint and versioning | Delivered, awaiting review |
-| 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | Not started |
+| 0 | Blueprint and versioning | Approved |
+| 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | In progress: 1A verified and committed; 1B delivered, awaiting the owner's build and test; 1C not started (needs approval) |
 | 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | Not started |
 | 3 | Clipboard, file shelf, notifications, drawing tablet | Not started |
 | 4 | PC microphone, PC speaker | Not started |
@@ -73,6 +73,7 @@ live PC hardware monitor. Only the 13 specified features.
 ## Commands (valid from Phase 1)
 
 ```powershell
-dotnet test windows-server/PolyDock.slnx
+# Run each line from the repository root.
+cd windows-server; dotnet test --solution PolyDock.slnx
 cd android-client; .\gradlew.bat test assembleDebug
 ```

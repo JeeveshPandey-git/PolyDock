@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>PolyDock.Server.Transport</RootNamespace>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PolyDock.Server.Core\PolyDock.Server.Core.csproj" />
+    <ProjectReference Include="..\PolyDock.Server.Protocol\PolyDock.Server.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PolyDock.Server.Tests" />
+  </ItemGroup>
+
+</Project>

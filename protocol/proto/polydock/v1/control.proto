@@ -41,12 +41,13 @@ enum ConnectionRole {
 // otherwise a mismatched peer cannot be told what to update.
 message Hello {
   ConnectionRole role = 1;
-  string device_id = 2;
+  string device_id = 2;  // 1-64 of A-Z a-z 0-9 - _
   bytes client_nonce = 3;  // 32 bytes
   uint32 protocol_version = 4;
   string version_name = 5;
   string codename = 6;
   uint32 session_id = 7;  // BULK and tunnel connections only
+  string device_name = 8;  // shown in the PC's device list, PAIRING only
 }
 
 message Challenge {

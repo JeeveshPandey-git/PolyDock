@@ -5,6 +5,12 @@ All notable changes to PolyDock are recorded here. Add notes under **Unreleased*
 
 ## [Unreleased]
 
+### Added
+- Windows server backbone (checkpoint 1B): TLS listener and encrypted UDP socket, QR and
+  PIN (J-PAKE) pairing, session authentication, protocol version refusal, DNS-SD
+  advertising, `adb reverse` USB mode, and a dark WPF window with a tray icon.
+- Pairing and authentication golden vectors in `protocol/testvectors/auth-v1.properties`.
+
 ## [0.1.0-alpha] - 2026-12-26 - "Anchor"
 
 Version code 1, protocol version 1.
