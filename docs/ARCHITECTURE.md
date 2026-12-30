@@ -1,6 +1,6 @@
 # PolyDock architecture
 
-Status: Phase 0 blueprint, for review. Versions checked on 2026-12-26.
+Status: Phase 0 blueprint, updated for Phase 1 checkpoint 1C. Versions checked on 2026-12-26.
 
 ## 1. Overview
 
@@ -54,10 +54,10 @@ PolyDock/
 │  └─ tests/
 └─ android-client/
    ├─ settings.gradle.kts, build.gradle.kts, gradle/libs.versions.toml
-   ├─ app/                        activity, navigation, service, About
+   ├─ app/                        activity, UI, service, NSD discovery, Keystore, About
    ├─ core/module/                IFeatureModule, module host
    ├─ core/protocol/              generated messages, packet codec
-   ├─ core/transport/             TLS, UDP, tunnel, discovery, pairing
+   ├─ core/transport/             TLS, UDP, tunnel, pairing, session (plain JVM, no Android APIs)
    └─ feature/<name>/
 ```
 
@@ -182,8 +182,10 @@ Windows 10 1809 (build 17763, for synthetic pointer injection).
 
 ## 10. Dependency versions
 
-**None of these has been restored or built yet.** Phase 1 starts by restoring both
-solutions and correcting anything that fails.
+Checkpoints 1A and 1B were built and tested by the owner. The Android dependencies added
+in 1C (activity, lifecycle, CameraX, coroutines, BouncyCastle, ZXing) **have not been
+restored or built yet**. `androidx.core`, `navigation3`, `datastore` and
+`kotlinx.serialization` are planned and not used yet.
 
 Evidence: **O** official or registry page, **T** Git release tag (the published package
 is assumed to match), **S** third-party report, **U** not checked.
@@ -221,7 +223,6 @@ Notes:
   https://blog.gradle.org/thirteen-gradle-vulnerabilities. Do not run Gradle in an
   untrusted copy of this repository, and revisit the pin when Kotlin supports a
   fixed Gradle.
-- Compatibility of protobuf-gradle-plugin 0.10.1 with AGP 9.5 is unconfirmed.
 
 ### Windows
 

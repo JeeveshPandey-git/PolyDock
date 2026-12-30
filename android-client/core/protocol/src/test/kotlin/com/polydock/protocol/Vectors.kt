@@ -33,6 +33,7 @@ internal class Vectors private constructor(fileName: String) {
     companion object {
         val datagram by lazy { Vectors("datagram-v1.properties") }
         val control by lazy { Vectors("control-v1.properties") }
+        val auth by lazy { Vectors("auth-v1.properties") }
         val names = listOf("pointer", "video", "keepalive")
     }
 }

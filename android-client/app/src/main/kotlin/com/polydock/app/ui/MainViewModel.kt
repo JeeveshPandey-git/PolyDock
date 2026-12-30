@@ -1,0 +1,205 @@
+package com.polydock.app.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.polydock.app.PolyDockApplication
+import com.polydock.app.connection.ConnectionService
+import com.polydock.app.connection.ConnectionState
+import com.polydock.app.discovery.DiscoveredPc
+import com.polydock.protocol.PairingUri
+import com.polydock.protocol.PolyDockPorts
+import com.polydock.transport.HostAddresses
+import com.polydock.transport.PairedHost
+import com.polydock.transport.VersionMismatchException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface Screen {
+    data object Home : Screen
+
+    /** [pc] is null when the address is typed in, or over USB. */
+    data class PinEntry(val pc: DiscoveredPc?) : Screen
+
+    data object Scanner : Screen
+
+    data object Status : Screen
+
+    data object About : Screen
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as PolyDockApplication
+    private val preferences = app.getSharedPreferences("polydock", Context.MODE_PRIVATE)
+
+    val connection = app.connections.state
+    val discovered = app.discovery.found
+    val discoveryFailed = app.discovery.failed
+    val phone get() = app.phone
+
+    var screen by mutableStateOf<Screen>(Screen.Home)
+        private set
+    var usb by mutableStateOf(preferences.getBoolean(KEY_USB, false))
+        private set
+    var hosts by mutableStateOf(emptyList<PairedHost>())
+        private set
+    var message by mutableStateOf<UserMessage?>(null)
+        private set
+    var pairing by mutableStateOf(false)
+        private set
+    var localNetworkGranted by mutableStateOf(Permissions.localNetworkGranted(application))
+        private set
+
+    init {
+        viewModelScope.launch { hosts = withContext(Dispatchers.IO) { app.hosts.list() } }
+        viewModelScope.launch {
+            connection.collect { state ->
+                if (state is ConnectionState.Failed) message = UserMessages.describe(state.error, state.usb)
+            }
+        }
+    }
+
+    fun show(next: Screen) {
+        screen = next
+    }
+
+    fun dismissMessage() {
+        message = null
+    }
+
+    fun refreshPermissions() {
+        localNetworkGranted = Permissions.localNetworkGranted(app)
+    }
+
+    fun selectUsb(selected: Boolean) {
+        usb = selected
+        preferences.edit().putBoolean(KEY_USB, selected).apply()
+    }
+
+    fun startDiscovery() = app.discovery.start()
+
+    fun stopDiscovery() = app.discovery.stop()
+
+    fun connect(host: PairedHost) {
+        if (!usb && !localNetworkGranted) {
+            message = NEEDS_LOCAL_NETWORK
+            return
+        }
+        val seen = discovered.value.firstOrNull { it.serverId == host.serverId }
+        val addresses = HostAddresses.candidates(usb, seen?.addresses.orEmpty(), host.addresses)
+        if (addresses.isEmpty()) {
+            message = UserMessage(
+                "${host.name} isn't on this network",
+                "Check that it is switched on, running PolyDock and on the same Wi-Fi. You can also use USB.",
+            )
+            return
+        }
+        // The PC's port may have changed since pairing.
+        val target = if (!usb && seen != null) host.copy(port = seen.port) else host
+        app.connections.connect(target, addresses, usb)
+        ConnectionService.start(app)
+        screen = Screen.Status
+    }
+
+    fun disconnect() = app.connections.disconnect()
+
+    fun forget(host: PairedHost) {
+        val active = connection.value
+        if (active is ConnectionState.Connecting ||
+            (active is ConnectionState.Connected && active.serverId == host.serverId)
+        ) {
+            app.connections.disconnect()
+        }
+        viewModelScope.launch {
+            hosts = withContext(Dispatchers.IO) {
+                app.hosts.remove(host.serverId)
+                app.hosts.list()
+            }
+        }
+    }
+
+    fun pairWithPin(pc: DiscoveredPc?, typedAddress: String, typedPort: String, pin: String) {
+        val advertised = pc?.protocolVersion
+        if (advertised != null && advertised != phone.protocolVersion) {
+            showMismatch(pc)
+            return
+        }
+        if (!usb && !localNetworkGranted) {
+            message = NEEDS_LOCAL_NETWORK
+            return
+        }
+        val addresses = HostAddresses.candidates(usb, pc?.addresses ?: listOf(typedAddress.trim()), emptyList())
+        val port = pc?.port ?: typedPort.toIntOrNull()?.takeIf { it in 1..65535 }
+        if (addresses.isEmpty() || port == null) {
+            message = UserMessage(
+                "Check the address",
+                "Enter the PC's local IP address, for example 192.168.1.20, and port ${PolyDockPorts.TCP}.",
+            )
+            return
+        }
+        pair { app.client.pairWithPin(addresses, port, pin, pc?.name ?: "PC at ${addresses.first()}") }
+    }
+
+    /** False if the code is not a PolyDock pairing code, so scanning should go on. */
+    fun onQrScanned(text: String): Boolean {
+        if (screen != Screen.Scanner || pairing) return true
+        val uri = PairingUri.parse(text) ?: return false
+        screen = Screen.Home
+        if (!usb && !localNetworkGranted) {
+            message = NEEDS_LOCAL_NETWORK
+            return true
+        }
+        val seen = discovered.value.firstOrNull { it.serverId == uri.serverId }
+        val addresses = HostAddresses.candidates(usb, seen?.addresses.orEmpty(), uri.addresses)
+        pair { app.client.pairWithQr(uri, addresses, seen?.name ?: "PolyDock PC") }
+        return true
+    }
+
+    fun showMismatch(pc: DiscoveredPc) {
+        val mismatch = VersionMismatchException(
+            phone.versionName, phone.protocolVersion, pc.versionName, pc.protocolVersion ?: 0,
+        )
+        message = UserMessages.describe(mismatch, usb)
+    }
+
+    private fun pair(handshake: () -> PairedHost) {
+        if (pairing) return
+        pairing = true
+        viewModelScope.launch {
+            try {
+                val host = withContext(Dispatchers.IO) {
+                    val paired = handshake()
+                    // Prefer the PC's advertised name over a placeholder.
+                    val name = discovered.value.firstOrNull { it.serverId == paired.serverId }?.name
+                    val named = if (name == null) paired else paired.copy(name = name)
+                    app.hosts.save(named)
+                    named
+                }
+                hosts = withContext(Dispatchers.IO) { app.hosts.list() }
+                screen = Screen.Home
+                connect(host)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                message = UserMessages.describe(failure, usb)
+            } finally {
+                pairing = false
+            }
+        }
+    }
+
+    private companion object {
+        const val KEY_USB = "usb"
+        val NEEDS_LOCAL_NETWORK = UserMessage(
+            "Local network access is off",
+            "Android needs your permission before PolyDock can reach a PC over Wi-Fi. " +
+                "Allow it on the home screen, or use USB.",
+        )
+    }
+}
