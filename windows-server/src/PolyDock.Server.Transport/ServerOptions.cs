@@ -23,6 +23,9 @@ public sealed record ServerOptions
     /// <summary>Connections that have not yet authenticated.</summary>
     public int MaxPendingConnections { get; init; } = 16;
 
+    /// <summary>The same, for any one address.</summary>
+    public int MaxPendingPerAddress { get; init; } = 4;
+
     public byte ProtocolVersion { get; init; } = AppVersion.ProtocolVersion;
 
     public string VersionName { get; init; } = AppVersion.VersionName;

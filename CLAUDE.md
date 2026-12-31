@@ -12,7 +12,7 @@ Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.js
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Blueprint and versioning | Approved |
-| 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | In progress: 1A and 1B verified and committed; 1C delivered, awaiting the owner's build and test; `IFeatureModule` contract and module host still open |
+| 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | Code complete: 1A to 1C verified and committed; 1D (modules, reconnect, hardening) written, awaiting the owner's build and test. Phone mDNS and camera QR still need a device |
 | 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | Not started |
 | 3 | Clipboard, file shelf, notifications, drawing tablet | Not started |
 | 4 | PC microphone, PC speaker | Not started |

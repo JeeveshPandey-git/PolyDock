@@ -20,7 +20,7 @@ public sealed partial class PolyDockServer
 
     /// <summary>One connection until it has authenticated.</summary>
     private sealed class Connection(
-        Socket socket, SslStream stream, IPAddress remote, CancellationTokenSource deadline, SemaphoreSlim pending)
+        Socket socket, SslStream stream, IPAddress remote, CancellationTokenSource deadline, PendingConnections pending)
     {
         private int _released;
 
@@ -35,7 +35,7 @@ public sealed partial class PolyDockServer
         /// <summary>Stops counting this connection against the unauthenticated limit.</summary>
         public void ReleasePending()
         {
-            if (Interlocked.Exchange(ref _released, 1) == 0) pending.Release();
+            if (Interlocked.Exchange(ref _released, 1) == 0) pending.Release(Remote);
         }
 
         public ValueTask SendAsync(Envelope message, CancellationToken cancellationToken) =>
@@ -52,7 +52,7 @@ public sealed partial class PolyDockServer
 
         var remote = endPoint.Address.IsIPv4MappedToIPv6 ? endPoint.Address.MapToIPv4() : endPoint.Address;
         if (!LocalAddresses.IsLocal(remote) || _limiter.IsBlocked(remote.ToString())) return;
-        if (!_pending.Wait(0)) return;
+        if (!_pending.TryAcquire(remote)) return;
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
         deadline.CancelAfter(_options.HandshakeTimeout);
@@ -86,7 +86,7 @@ public sealed partial class PolyDockServer
         }
         finally
         {
-            if (connection is null) _pending.Release();
+            if (connection is null) _pending.Release(remote);
             else connection.ReleasePending();
         }
     }
@@ -390,42 +390,50 @@ public sealed partial class PolyDockServer
     {
         using var alive = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token, session.Ended);
         alive.CancelAfter(_options.PingTimeout);
-
-        while (await ControlFraming.ReadAsync(stream, ControlFraming.MaxMessageSize, alive.Token) is { } message)
+        session.AttachControl(stream, alive.Token);
+        try
         {
-            switch (message.BodyCase)
+            await _modules.OpenAsync(session, alive.Token);
+            while (await ControlFraming.ReadAsync(stream, ControlFraming.MaxMessageSize, alive.Token) is { } message)
             {
-                case Envelope.BodyOneofCase.Ping:
-                    var received = MonotonicMicros();
-                    alive.CancelAfter(_options.PingTimeout);
-                    await ControlFraming.WriteAsync(
-                        stream,
-                        new Envelope
-                        {
-                            RequestId = message.RequestId,
-                            Pong = new Pong
+                switch (message.BodyCase)
+                {
+                    case Envelope.BodyOneofCase.Ping:
+                        var received = MonotonicMicros();
+                        alive.CancelAfter(_options.PingTimeout);
+                        await session.SendAsync(
+                            new Envelope
                             {
-                                PingSentAtUs = message.Ping.SentAtUs,
-                                ReceivedAtUs = received,
-                                SentAtUs = MonotonicMicros(),
+                                RequestId = message.RequestId,
+                                Pong = new Pong
+                                {
+                                    PingSentAtUs = message.Ping.SentAtUs,
+                                    ReceivedAtUs = received,
+                                    SentAtUs = MonotonicMicros(),
+                                },
                             },
-                        },
-                        alive.Token);
-                    break;
+                            alive.Token);
+                        break;
 
-                default:
-                    // Feature messages arrive with their modules in later phases.
-                    if (message.RequestId == 0) break;
-                    await ControlFraming.WriteAsync(
-                        stream,
-                        new Envelope
-                        {
-                            RequestId = message.RequestId,
-                            Error = new Error { Code = ErrorCode.Unsupported, Message = "Not supported yet." },
-                        },
-                        alive.Token);
-                    break;
+                    default:
+                        if (await _modules.DispatchControlAsync(session, message, alive.Token)) break;
+                        // Never answer an Error with an Error, or the two sides could loop.
+                        if (message.RequestId == 0 || message.BodyCase == Envelope.BodyOneofCase.Error) break;
+                        await session.SendAsync(
+                            new Envelope
+                            {
+                                RequestId = message.RequestId,
+                                Error = new Error { Code = ErrorCode.Unsupported, Message = "Not supported." },
+                            },
+                            alive.Token);
+                        break;
+                }
             }
+        }
+        finally
+        {
+            session.DetachControl();
+            await _modules.CloseAsync(session);
         }
     }
 

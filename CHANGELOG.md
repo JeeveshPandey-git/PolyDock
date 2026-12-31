@@ -14,6 +14,19 @@ All notable changes to PolyDock are recorded here. Add notes under **Unreleased*
   QR and PIN pairing, certificate-pinned TLS and encrypted UDP, USB datagram tunnel,
   Keystore-protected paired PC storage, protocol version update prompt, foreground
   service and About screen.
+- Module contract and host on both platforms with an internal diagnostic echo module
+  (checkpoint 1D).
+- The PC advertises its UDP port in DNS-SD, and the phone uses it (47811 if absent).
+- Android reconnects a dropped session with bounded exponential backoff.
+- `docs/SECURITY_REVIEW.md`.
+
+### Changed
+- The Android paired PC file also stores the UDP port; older files still load.
+
+### Security
+- Limited pending unauthenticated connections per address, serialised PC control writes,
+  refused UDP route changes to non-local addresses and removed disguising characters
+  from discovered PC names.
 
 ## [0.1.0-alpha] - 2026-12-26 - "Anchor"
 

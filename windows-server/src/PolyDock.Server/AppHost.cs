@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Sockets;
+using PolyDock.Server.Modules;
 using PolyDock.Server.Transport;
 
 namespace PolyDock.Server;
@@ -24,9 +25,11 @@ public sealed class AppHost : IAsyncDisposable
         Settings = _settingsStore.Load();
         Devices = new PairedDeviceStore(dataDirectory, protector);
         _identity = ServerIdentity.LoadOrCreate(dataDirectory, protector);
+        Modules = new ModuleHost(Log);
+        Modules.Register(new DiagnosticModule());
         Server = new PolyDockServer(
             new ServerOptions { TcpPort = Settings.TcpPort, UdpPort = Settings.UdpPort },
-            _identity, Devices, Pairing, Sessions, Log);
+            _identity, Devices, Pairing, Sessions, Log, Modules);
         _adb = new AdbReverse(AdbReverse.FindAdb, new ProcessRunner(), Settings.TcpPort);
     }
 
@@ -43,6 +46,9 @@ public sealed class AppHost : IAsyncDisposable
     public SessionRegistry Sessions { get; } = new();
 
     public PolyDockServer Server { get; }
+
+    /// <summary>Feature modules are registered here.</summary>
+    public ModuleHost Modules { get; }
 
     public bool IsRunning { get; private set; }
 
@@ -80,7 +86,8 @@ public sealed class AppHost : IAsyncDisposable
         {
             _advertiser = new DnsSdAdvertiser();
             var registered = await _advertiser.RegisterAsync(
-                _identity.ServerId, AppVersion.ProtocolVersion, AppVersion.VersionName, Server.TcpPort);
+                _identity.ServerId, AppVersion.ProtocolVersion, AppVersion.VersionName,
+                Server.TcpPort, Server.UdpPort);
             Publish(registered
                 ? "Visible to phones on this network"
                 : "Not discoverable. Pair with the QR code or type the address.");
@@ -169,6 +176,7 @@ public sealed class AppHost : IAsyncDisposable
         await _adb.RemoveAsync();
         if (_advertiser is not null && OperatingSystem.IsWindows()) await _advertiser.DisposeAsync();
         await Server.DisposeAsync();
+        await Modules.DisposeAsync();
         _identity.Dispose();
     }
 }

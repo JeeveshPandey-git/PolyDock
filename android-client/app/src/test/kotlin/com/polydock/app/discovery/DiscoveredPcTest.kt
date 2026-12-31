@@ -40,6 +40,27 @@ class DiscoveredPcTest {
     }
 
     @Test
+    fun readsTheUdpPortAndIgnoresAnUnusableOne() {
+        fun udp(value: String) = from(attributes = txt("id" to id, "udp" to value))!!.udpPort
+
+        assertEquals(50000, udp("50000"))
+        assertNull(udp("0"))
+        assertNull(udp("70000"))
+        assertNull(udp("x"))
+        assertNull(from()!!.udpPort)
+    }
+
+    @Test
+    fun dropsCharactersThatCouldDisguiseTheName() {
+        val pc = DiscoveredPc.from(
+            "DESK\u202ETOP\u200B\n", txt("id" to id, "ver" to "1\u2066.0"), listOf("192.168.1.5"), 47810,
+        )!!
+
+        assertEquals("DESKTOP", pc.name)
+        assertEquals("1.0", pc.versionName)
+    }
+
+    @Test
     fun anUnreadableProtocolVersionIsUnknown() {
         assertNull(from(attributes = txt("id" to id, "pv" to "x"))!!.protocolVersion)
     }

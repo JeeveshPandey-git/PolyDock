@@ -33,8 +33,10 @@ object SessionHandshake {
         val clientNonce = ByteArray(SessionAuth.NONCE_SIZE).also(random::nextBytes)
         channel.sendHello(phone.hello(role, clientNonce).setSessionId(sessionId.toInt()))
 
-        val challenge = channel.expect(phone)?.takeIf { it.hasChallenge() }?.challenge
-            ?: throw ProtocolViolationException("The PC sent no challenge.")
+        // A clean close here is an ordinary lost connection, so it may be retried.
+        val first = channel.expect(phone) ?: throw PolyDockException("The PC closed the connection.")
+        if (!first.hasChallenge()) throw ProtocolViolationException("The PC sent no challenge.")
+        val challenge = first.challenge
         val pcVersion = cleanLabel(challenge.versionName, UNKNOWN_VERSION)
         if (challenge.protocolVersion != phone.protocolVersion) {
             throw VersionMismatchException(phone.versionName, phone.protocolVersion, pcVersion, challenge.protocolVersion)

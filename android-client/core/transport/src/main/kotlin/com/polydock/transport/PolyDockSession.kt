@@ -1,5 +1,7 @@
 package com.polydock.transport
 
+import com.polydock.module.ModuleHost
+import com.polydock.module.ModuleSession
 import com.polydock.protocol.DatagramHeader
 import com.polydock.protocol.DatagramKeyPair
 import com.polydock.protocol.DatagramOpener
@@ -31,12 +33,13 @@ class PolyDockSession(
     private val control: ControlChannel,
     private val link: DatagramLink,
     keys: DatagramKeyPair,
-    val sessionId: Long,
+    override val sessionId: Long,
     protocolVersion: Int,
     private val listener: SessionListener,
     private val pingIntervalMillis: Long = 2_000,
     private val keepaliveIntervalMillis: Long = 1_000,
-) : Closeable {
+    private val modules: ModuleHost? = null,
+) : Closeable, ModuleSession {
     private val sealer = DatagramSealer(keys.clientToServer, protocolVersion, sessionId)
     private val opener = DatagramOpener(keys.serverToClient, protocolVersion, sessionId)
     private val closed = AtomicBoolean()
@@ -49,7 +52,12 @@ class PolyDockSession(
     @Volatile private var heardDatagram = false
     @Volatile private var lastDatagramNanos = 0L
 
+    override val isOpen: Boolean get() = !closed.get()
+
     fun start() {
+        // Modules are running before the first message from the PC is read.
+        modules?.openSession(this)
+        if (closed.get()) return
         thread(isDaemon = true, name = "polydock-control") { readControl() }
         thread(isDaemon = true, name = "polydock-datagram") { readDatagrams() }
         schedule(keepaliveIntervalMillis) { sendDatagram(StreamType.KEEPALIVE, 0, 0, EMPTY, 0, 0) }
@@ -59,7 +67,7 @@ class PolyDockSession(
     }
 
     /** A failed send ends the session. */
-    fun send(message: Envelope) {
+    override fun send(message: Envelope) {
         if (closed.get()) return
         try {
             control.send(message)
@@ -69,7 +77,7 @@ class PolyDockSession(
     }
 
     /** Seals and sends one datagram. Lost datagrams are not an error. */
-    fun sendDatagram(
+    override fun sendDatagram(
         streamType: StreamType,
         streamId: Int,
         flags: Int,
@@ -97,8 +105,10 @@ class PolyDockSession(
                 if (message.hasPong()) {
                     val roundTrip = (micros() - message.pong.pingSentAtUs).coerceAtLeast(0) / 1_000
                     listener.onStatus(roundTrip, datagramsAlive())
+                } else {
+                    // A message no module takes is ignored. The phone never answers with an Error.
+                    modules?.dispatchControl(this, message)
                 }
-                // Feature messages are dispatched to modules from Phase 2.
             }
             end(PolyDockException("The PC ended the session."))
         } catch (failure: Exception) {
@@ -118,6 +128,9 @@ class PolyDockSession(
                 if (length > 0 && opener.open(buffer, length, plaintext, header)) {
                     lastDatagramNanos = System.nanoTime()
                     heardDatagram = true
+                    if (header.streamType != StreamType.KEEPALIVE) {
+                        modules?.dispatchDatagram(this, header, plaintext)
+                    }
                 }
             }
         } catch (failure: Exception) {
@@ -141,6 +154,8 @@ class PolyDockSession(
         timers.shutdownNow()
         runCatching { link.close() }
         runCatching { control.close() }
+        // The sockets go first, so a module blocked in a send is released before it is stopped.
+        modules?.closeSession(this)
         listener.onClosed(cause)
     }
 

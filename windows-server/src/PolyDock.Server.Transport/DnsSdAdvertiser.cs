@@ -36,12 +36,12 @@ public sealed class DnsSdAdvertiser : IAsyncDisposable
     }
 
     /// <summary>Returns false if Windows refused the registration.</summary>
-    public async Task<bool> RegisterAsync(string serverId, byte protocolVersion, string versionName, int port)
+    public async Task<bool> RegisterAsync(
+        string serverId, byte protocolVersion, string versionName, int port, int udpPort)
     {
         if (_instance != IntPtr.Zero) throw new InvalidOperationException("Already registered.");
 
-        string[] keys = ["id", "pv", "ver"];
-        string[] values = [serverId, protocolVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), versionName];
+        var (keys, values) = DiscoveryRecords.Txt(serverId, protocolVersion, versionName, udpPort);
         _instance = DnsServiceConstructInstance(
             $"{InstanceName(Environment.MachineName)}.{ServiceType}.local",
             $"{Dns.GetHostName()}.local",

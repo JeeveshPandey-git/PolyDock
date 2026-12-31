@@ -4,5 +4,6 @@
     <string name="channel_connection">PC connection</string>
     <string name="notification_connecting">Connecting to %1$s</string>
     <string name="notification_connected">Connected to %1$s</string>
+    <string name="notification_reconnecting">Reconnecting to %1$s</string>
     <string name="action_disconnect">Disconnect</string>
 </resources>

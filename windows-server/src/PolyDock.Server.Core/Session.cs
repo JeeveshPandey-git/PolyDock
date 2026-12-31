@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using PolyDock.Server.Modules;
 using PolyDock.Server.Protocol;
+using PolyDock.Server.Protocol.V1;
 
 namespace PolyDock.Server;
 
@@ -14,9 +16,12 @@ public interface IDatagramRoute
 /// Everything that lives exactly as long as one CONTROL connection, including the
 /// datagram keys and sequence numbers. Thread safe.
 /// </summary>
-public sealed class Session : IDisposable
+public sealed class Session : IModuleSession, IDisposable
 {
     private readonly CancellationTokenSource _ended = new();
+    private readonly SemaphoreSlim _controlWriting = new(1, 1);
+    private Stream? _control;
+    private CancellationToken _controlToken;
     private readonly DatagramOpener _opener;
     private readonly DatagramSealer _sealer;
     private readonly Lock _openLock = new();
@@ -63,6 +68,40 @@ public sealed class Session : IDisposable
 
     /// <summary>Cancelled when the session is over.</summary>
     public CancellationToken Ended { get; }
+
+    /// <summary>
+    /// Makes <see cref="SendAsync"/> write to this stream. Writes are cancelled by
+    /// <paramref name="writeToken"/>, which belongs to the connection: a caller's own
+    /// token must never cut a frame in half.
+    /// </summary>
+    public void AttachControl(Stream stream, CancellationToken writeToken)
+    {
+        _controlToken = writeToken;
+        Volatile.Write(ref _control, stream);
+    }
+
+    public void DetachControl() => Volatile.Write(ref _control, null);
+
+    /// <summary>One writer at a time: modules and the ping reply share the stream.</summary>
+    public async ValueTask SendAsync(Envelope message, CancellationToken cancellationToken = default)
+    {
+        await _controlWriting.WaitAsync(cancellationToken);
+        try
+        {
+            if (Volatile.Read(ref _control) is { } stream)
+            {
+                await ControlFraming.WriteAsync(stream, message, _controlToken);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            End();
+        }
+        finally
+        {
+            _controlWriting.Release();
+        }
+    }
 
     public IDatagramRoute? UdpRoute => Volatile.Read(ref _udp);
 

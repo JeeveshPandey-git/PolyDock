@@ -19,6 +19,7 @@ kotlin {
 }
 
 dependencies {
+    api(project(":core:module"))
     api(project(":core:protocol"))
     implementation(libs.bouncycastle)
     testImplementation(libs.junit)

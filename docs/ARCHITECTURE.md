@@ -1,6 +1,6 @@
 # PolyDock architecture
 
-Status: Phase 0 blueprint, updated for Phase 1 checkpoint 1C. Versions checked on 2026-12-26.
+Status: Phase 0 blueprint, updated for Phase 1 checkpoint 1D. Versions checked on 2026-12-26.
 
 ## 1. Overview
 
@@ -67,37 +67,36 @@ Module names (`<name>`): `input`, `macropad`, `presenter`, `media`, `clipboard`,
 
 ## 3. Module contract
 
-```csharp
-public enum FeatureState { Ready, Degraded, Unavailable }
+The same shape on both platforms: `PolyDock.Server.Core/Modules` in C# and
+`android-client/core/module` in Kotlin.
 
-public sealed record FeatureAvailability(FeatureState State, string? Reason, string? SetupGuideId);
+| Member | Purpose |
+|---|---|
+| `Id` | Stable name, identical on both platforms |
+| `ControlMessages`, `Streams` | What the host routes to the module; no two modules may claim the same |
+| `Init` | Check drivers or permissions once; report `FeatureAvailability` |
+| `Start`, `Stop` | Around each session; `Stop` releases all held input |
+| `OnControl`, `OnDatagram` | Incoming traffic; the datagram path must not allocate |
+| `OnPeerStatus` | What the other side reports for this feature |
+| `Dispose` | End of the process |
 
-public interface IFeatureModule : IAsyncDisposable
-{
-    string Id { get; }
-    Task<FeatureAvailability> ProbeAsync(CancellationToken ct);   // drivers, OS version
-    Task StartAsync(IModuleContext context, CancellationToken ct);
-    Task StopAsync(CancellationToken ct);                          // release all held input
-}
-```
+Modules get a session object that sends control messages and datagrams; they never see
+sockets. C# lifecycle calls are asynchronous. Kotlin calls are blocking and arrive on
+network threads. The host catches module exceptions, marks that module unavailable and
+keeps running. Each side sends `FeatureStatus` for every module at session start, so the
+phone can grey out a feature the PC cannot provide and show why.
 
-```kotlin
-enum class FeatureState { READY, DEGRADED, UNAVAILABLE }
+To add a feature: add its messages to the protocol, implement the module on both sides
+and register it in `AppHost` (C#) and `PolyDockApplication` (Kotlin). The transport does
+not change. Bulk transfer and settings storage are added to the contract in Phase 2 or 3,
+when a module first needs them.
 
-data class FeatureAvailability(val state: FeatureState, val reason: String?, val setupGuideId: String?)
+`diagnostic` is an internal echo module that exercises both routes.
 
-interface IFeatureModule {
-    val id: String
-    suspend fun probe(): FeatureAvailability      // permissions, hardware
-    suspend fun start(context: ModuleContext)
-    suspend fun stop()
-}
-```
-
-The module context offers: send and receive control messages, open a datagram stream,
-open a bulk transfer, settings storage and logging. The host catches module exceptions,
-marks that module unavailable and keeps running. Availability is exchanged at session
-start, so the phone can grey out a feature the PC cannot provide and show why.
+**Reconnect (Android).** A live session that drops is retried with waits of 1, 2, 4, 8,
+16 and then 30 seconds, at most 8 times. A session that lasted 10 seconds resets the
+count. Refusals (authentication, certificate, version, protocol) are not retried. A manual
+disconnect cancels, and switching Wi-Fi/USB retries at once.
 
 ## 4. Feature map
 

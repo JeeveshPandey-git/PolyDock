@@ -22,7 +22,8 @@ USB mode needs one mapping: `adb reverse tcp:47810 tcp:47810`. Ports are configu
 ## 2. Discovery
 
 - DNS-SD service type `_polydock._tcp`, instance name = PC name.
-- TXT records: `id` (random server UUID), `pv` (protocol version), `ver` (versionName).
+- TXT records: `id` (random server UUID), `pv` (protocol version), `ver` (versionName),
+  `udp` (the UDP port in use). A phone that finds no `udp` record uses 47811.
 - Windows uses the native DNS-SD API; Android uses `NsdManager`.
 - Discovery is a hint only. Trust comes from the pinned certificate.
 - Fallbacks: manual IP and QR code.
@@ -151,8 +152,9 @@ message Envelope {
     Error error = 18;
     FeatureStatus feature_status = 19;
     StreamControl stream = 20;      // start, stop, parameters, keyframe request
+    // Feature messages are added from field 100 in the phase that implements them.
+    DiagnosticEcho diagnostic = 100;  // internal echo: { bool reply, bytes data }
   }
-  // Feature messages are added from field 100 in the phase that implements them.
 }
 ```
 
@@ -223,6 +225,7 @@ Maximum datagram: **1200 bytes**. Header 28 bytes, tag 16 bytes, payload up to 1
 | 0x07 | STYLUS | up | §6.3 |
 | 0x08 | TOUCH | up | §6.4 |
 | 0x09 | LASER_POINTER | up | §6.5 |
+| 0x7E | DIAGNOSTIC | both | internal echo: first byte 0 request, 1 reply, then data |
 | 0x7F | KEEPALIVE | both | empty; every 1 s |
 
 The PC learns the phone's UDP address from the first datagram that authenticates.

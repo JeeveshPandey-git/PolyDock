@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.polydock.app.PolyDockApplication
 import com.polydock.app.connection.ConnectionService
 import com.polydock.app.connection.ConnectionState
+import com.polydock.app.connection.targetFor
 import com.polydock.app.discovery.DiscoveredPc
 import com.polydock.protocol.PairingUri
 import com.polydock.protocol.PolyDockPorts
@@ -36,7 +37,7 @@ sealed interface Screen {
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as PolyDockApplication
-    private val preferences = app.getSharedPreferences("polydock", Context.MODE_PRIVATE)
+    private val preferences = app.getSharedPreferences(PolyDockApplication.PREFERENCES, Context.MODE_PRIVATE)
 
     val connection = app.connections.state
     val discovered = app.discovery.found
@@ -45,7 +46,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     var screen by mutableStateOf<Screen>(Screen.Home)
         private set
-    var usb by mutableStateOf(preferences.getBoolean(KEY_USB, false))
+    var usb by mutableStateOf(preferences.getBoolean(PolyDockApplication.KEY_USB, false))
         private set
     var hosts by mutableStateOf(emptyList<PairedHost>())
         private set
@@ -79,7 +80,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectUsb(selected: Boolean) {
         usb = selected
-        preferences.edit().putBoolean(KEY_USB, selected).apply()
+        preferences.edit().putBoolean(PolyDockApplication.KEY_USB, selected).apply()
+        app.connections.transportChanged()
     }
 
     fun startDiscovery() = app.discovery.start()
@@ -92,17 +94,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val seen = discovered.value.firstOrNull { it.serverId == host.serverId }
-        val addresses = HostAddresses.candidates(usb, seen?.addresses.orEmpty(), host.addresses)
-        if (addresses.isEmpty()) {
+        val target = targetFor(host, seen, usb)
+        if (target == null) {
             message = UserMessage(
                 "${host.name} isn't on this network",
                 "Check that it is switched on, running PolyDock and on the same Wi-Fi. You can also use USB.",
             )
             return
         }
-        // The PC's port may have changed since pairing.
-        val target = if (!usb && seen != null) host.copy(port = seen.port) else host
-        app.connections.connect(target, addresses, usb)
+        app.connections.connect(target.host, target.addresses, usb)
         ConnectionService.start(app)
         screen = Screen.Status
     }
@@ -112,7 +112,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun forget(host: PairedHost) {
         val active = connection.value
         if (active is ConnectionState.Connecting ||
-            (active is ConnectionState.Connected && active.serverId == host.serverId)
+            (active is ConnectionState.Connected && active.serverId == host.serverId) ||
+            (active is ConnectionState.Reconnecting && active.serverId == host.serverId)
         ) {
             app.connections.disconnect()
         }
@@ -143,7 +144,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        pair { app.client.pairWithPin(addresses, port, pin, pc?.name ?: "PC at ${addresses.first()}") }
+        val udpPort = pc?.udpPort ?: PolyDockPorts.UDP
+        pair { app.client.pairWithPin(addresses, port, pin, pc?.name ?: "PC at ${addresses.first()}", udpPort) }
     }
 
     /** False if the code is not a PolyDock pairing code, so scanning should go on. */
@@ -157,7 +159,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val seen = discovered.value.firstOrNull { it.serverId == uri.serverId }
         val addresses = HostAddresses.candidates(usb, seen?.addresses.orEmpty(), uri.addresses)
-        pair { app.client.pairWithQr(uri, addresses, seen?.name ?: "PolyDock PC") }
+        val udpPort = seen?.udpPort ?: PolyDockPorts.UDP
+        pair { app.client.pairWithQr(uri, addresses, seen?.name ?: "PolyDock PC", udpPort) }
         return true
     }
 
@@ -195,7 +198,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
-        const val KEY_USB = "usb"
         val NEEDS_LOCAL_NETWORK = UserMessage(
             "Local network access is off",
             "Android needs your permission before PolyDock can reach a PC over Wi-Fi. " +

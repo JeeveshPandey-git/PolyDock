@@ -1,5 +1,6 @@
 package com.polydock.transport
 
+import com.polydock.protocol.PolyDockPorts
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -18,9 +19,15 @@ class PairedHost(
     /** Where it was last reachable. Discovery may know better. */
     val addresses: List<String>,
     val port: Int,
+    /** The last UDP port the PC advertised. */
+    val udpPort: Int = PolyDockPorts.UDP,
 ) {
-    fun copy(name: String = this.name, addresses: List<String> = this.addresses, port: Int = this.port) =
-        PairedHost(serverId, name, fingerprint, pairingKey, addresses, port)
+    fun copy(
+        name: String = this.name,
+        addresses: List<String> = this.addresses,
+        port: Int = this.port,
+        udpPort: Int = this.udpPort,
+    ) = PairedHost(serverId, name, fingerprint, pairingKey, addresses, port, udpPort)
 
     override fun toString() = "PairedHost($name, $serverId)" // Never the key.
 }
@@ -77,6 +84,7 @@ class PairedHostStore(private val file: File, private val box: SecretBox) {
                 out.writeInt(host.addresses.size)
                 host.addresses.forEach(out::writeUTF)
                 out.writeInt(host.port)
+                out.writeInt(host.udpPort)
             }
         }
         return bytes.toByteArray()
@@ -84,18 +92,24 @@ class PairedHostStore(private val file: File, private val box: SecretBox) {
 
     private fun decode(bytes: ByteArray): List<PairedHost> {
         val input = DataInputStream(ByteArrayInputStream(bytes))
-        check(input.readInt() == FORMAT) { "Unknown format." }
+        val format = input.readInt()
+        check(format in FIRST_FORMAT..FORMAT) { "Unknown format." }
         return List(input.readInt()) {
             val serverId = input.readUTF()
             val name = input.readUTF()
             val fingerprint = ByteArray(32).also(input::readFully)
             val key = ByteArray(32).also(input::readFully)
             val addresses = List(input.readInt()) { input.readUTF() }
-            PairedHost(serverId, name, fingerprint, key, addresses, input.readInt())
+            val port = input.readInt()
+            val udpPort = if (format >= 2) input.readInt() else PolyDockPorts.UDP
+            PairedHost(serverId, name, fingerprint, key, addresses, port, udpPort)
         }
     }
 
     private companion object {
-        const val FORMAT = 1
+        const val FIRST_FORMAT = 1
+
+        /** 2 added the UDP port. */
+        const val FORMAT = 2
     }
 }

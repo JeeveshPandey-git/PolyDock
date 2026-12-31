@@ -28,9 +28,16 @@ fun StatusScreen(model: MainViewModel, connection: ConnectionState) {
                 }
                 // The first status arrives with a ping, so this is not shown while starting up.
                 if (!connection.datagramsAlive && connection.roundTripMillis != null && !connection.usb) {
-                    Text("Real-time features need UDP port 47811 allowed by Windows Firewall on the PC.")
+                    Text("Real-time features need PolyDock's UDP port (47811 by default) allowed by Windows Firewall on the PC.")
                 }
                 Button(onClick = model::disconnect) { Text("Disconnect") }
+            }
+
+            is ConnectionState.Reconnecting -> {
+                CircularProgressIndicator()
+                Text("The connection to ${connection.pcName} was lost. Reconnecting over ${transport(connection.usb)}…")
+                Text("Attempt ${connection.attempt} of ${connection.maxAttempts}")
+                Button(onClick = model::disconnect) { Text("Stop") }
             }
 
             is ConnectionState.Failed -> {

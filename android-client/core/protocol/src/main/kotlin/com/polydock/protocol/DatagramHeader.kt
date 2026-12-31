@@ -11,6 +11,8 @@ enum class StreamType(val id: Int) {
     STYLUS(0x07),
     TOUCH(0x08),
     LASER_POINTER(0x09),
+    /** Echo used by the internal diagnostic module. */
+    DIAGNOSTIC(0x7E),
     KEEPALIVE(0x7F),
     ;
 

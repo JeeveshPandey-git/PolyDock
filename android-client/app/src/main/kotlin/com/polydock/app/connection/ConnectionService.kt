@@ -59,14 +59,18 @@ class ConnectionService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        // Without the service the process may be frozen, so do not leave retries waiting.
+        val connections = (application as PolyDockApplication).connections
+        if (connections.state.value is ConnectionState.Reconnecting) connections.disconnect()
         wakeLock.release()
         super.onDestroy()
     }
 
     private fun show(state: ConnectionState) {
         when (state) {
-            is ConnectionState.Connecting, is ConnectionState.Connected -> {
-                if (state is ConnectionState.Connected && !wakeLock.isHeld) wakeLock.acquire()
+            is ConnectionState.Connecting, is ConnectionState.Connected, is ConnectionState.Reconnecting -> {
+                // A sleeping CPU would also stop the retry timer.
+                if (state !is ConnectionState.Connecting && !wakeLock.isHeld) wakeLock.acquire()
                 val title = title(state)
                 if (title != shownTitle) {
                     shownTitle = title
@@ -85,6 +89,7 @@ class ConnectionService : Service() {
     private fun title(state: ConnectionState): String = when (state) {
         is ConnectionState.Connecting -> getString(R.string.notification_connecting, state.pcName)
         is ConnectionState.Connected -> getString(R.string.notification_connected, state.pcName)
+        is ConnectionState.Reconnecting -> getString(R.string.notification_reconnecting, state.pcName)
         else -> getString(R.string.app_name)
     }
 

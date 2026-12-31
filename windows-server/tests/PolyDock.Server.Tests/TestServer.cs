@@ -3,6 +3,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using Google.Protobuf;
+using PolyDock.Server.Modules;
 using PolyDock.Server.Protocol.V1;
 using PolyDock.Server.Transport;
 
@@ -13,7 +14,7 @@ internal sealed class TestServer : IAsyncDisposable
 {
     private readonly TempFolder _folder = new();
 
-    private TestServer(TimeSpan? pingTimeout, TimeSpan? handshakeTimeout)
+    private TestServer(TimeSpan? pingTimeout, TimeSpan? handshakeTimeout, ModuleHost? modules)
     {
         var protector = new TestProtector();
         Identity = ServerIdentity.LoadOrCreate(_folder.Path, protector);
@@ -27,7 +28,7 @@ internal sealed class TestServer : IAsyncDisposable
         };
         if (pingTimeout is { } ping) options = options with { PingTimeout = ping };
         if (handshakeTimeout is { } handshake) options = options with { HandshakeTimeout = handshake };
-        Server = new PolyDockServer(options, Identity, Devices, Pairing, Sessions);
+        Server = new PolyDockServer(options, Identity, Devices, Pairing, Sessions, modules: modules);
         Server.Start();
     }
 
@@ -41,8 +42,9 @@ internal sealed class TestServer : IAsyncDisposable
 
     public PolyDockServer Server { get; }
 
-    public static TestServer Start(TimeSpan? pingTimeout = null, TimeSpan? handshakeTimeout = null) =>
-        new(pingTimeout, handshakeTimeout);
+    public static TestServer Start(
+        TimeSpan? pingTimeout = null, TimeSpan? handshakeTimeout = null, ModuleHost? modules = null) =>
+        new(pingTimeout, handshakeTimeout, modules);
 
     /// <summary>Registers a phone without going through pairing.</summary>
     public byte[] Trust(string deviceId)

@@ -22,8 +22,15 @@ message Envelope {
     Error error = 18;
     FeatureStatus feature_status = 19;
     StreamControl stream = 20;
+    // Feature messages are added from field 100 in the phase that implements them.
+    DiagnosticEcho diagnostic = 100;
   }
-  // Feature messages are added from field 100 in the phase that implements them.
+}
+
+// The internal diagnostic module: a request is echoed back with reply set.
+message DiagnosticEcho {
+  bool reply = 1;
+  bytes data = 2;
 }
 
 // ---- Session setup (PROTOCOL.md section 4) ----

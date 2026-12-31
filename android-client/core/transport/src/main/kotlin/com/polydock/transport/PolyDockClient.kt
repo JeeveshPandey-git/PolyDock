@@ -1,5 +1,6 @@
 package com.polydock.transport
 
+import com.polydock.module.ModuleHost
 import com.polydock.protocol.DatagramKeys
 import com.polydock.protocol.PairingUri
 import com.polydock.protocol.PolyDockPorts
@@ -19,9 +20,15 @@ class ConnectedSession(
  * Pairs with and connects to a PC. The phone initiates every connection. All calls
  * block and do network I/O.
  */
-class PolyDockClient(private val phone: PhoneInfo, private val udpPort: Int = PolyDockPorts.UDP) {
+class PolyDockClient(private val phone: PhoneInfo, private val modules: ModuleHost? = null) {
 
-    fun pairWithQr(uri: PairingUri, addresses: List<String>, name: String): PairedHost {
+    /** A QR code carries no UDP port, so [udpPort] comes from discovery when it is known. */
+    fun pairWithQr(
+        uri: PairingUri,
+        addresses: List<String>,
+        name: String,
+        udpPort: Int = PolyDockPorts.UDP,
+    ): PairedHost {
         if (uri.protocolVersion != phone.protocolVersion) {
             throw VersionMismatchException(phone.versionName, phone.protocolVersion, UNKNOWN_VERSION, uri.protocolVersion)
         }
@@ -29,14 +36,20 @@ class PolyDockClient(private val phone: PhoneInfo, private val udpPort: Int = Po
         val result = connection.use {
             PairingHandshake.withQr(it.channel, phone, uri.secret, uri.serverId, it.fingerprint)
         }
-        return paired(result, name, uri.fingerprint, listOf(address) + uri.addresses, uri.port)
+        return paired(result, name, uri.fingerprint, listOf(address) + uri.addresses, uri.port, udpPort)
     }
 
-    fun pairWithPin(addresses: List<String>, port: Int, pin: String, name: String): PairedHost {
+    fun pairWithPin(
+        addresses: List<String>,
+        port: Int,
+        pin: String,
+        name: String,
+        udpPort: Int = PolyDockPorts.UDP,
+    ): PairedHost {
         val (connection, address) = firstReachable(addresses, port, null, PAIRING_TIMEOUT)
         return connection.use {
             val result = PairingHandshake.withPin(it.channel, phone, pin, it.fingerprint)
-            paired(result, name, it.fingerprint, listOf(address), port)
+            paired(result, name, it.fingerprint, listOf(address), port, udpPort)
         }
     }
 
@@ -53,12 +66,13 @@ class PolyDockClient(private val phone: PhoneInfo, private val udpPort: Int = Po
             val link = if (usb) {
                 openTunnel(host, address, auth.sessionId)
             } else {
-                UdpDatagramLink(InetAddress.getByName(address), udpPort)
+                UdpDatagramLink(InetAddress.getByName(address), host.udpPort)
             }
             // Pongs arrive every two seconds, so longer silence means the PC is gone.
             control.socket.soTimeout = SILENCE_TIMEOUT
             val session = PolyDockSession(
                 control.channel, link, keys, auth.sessionId, phone.protocolVersion, listener,
+                modules = modules,
             )
             return ConnectedSession(session, address, auth.pcVersionName, auth.pcCodename)
         } catch (failure: Throwable) {
@@ -114,6 +128,7 @@ class PolyDockClient(private val phone: PhoneInfo, private val udpPort: Int = Po
         fingerprint: ByteArray,
         addresses: List<String>,
         port: Int,
+        udpPort: Int,
     ) = PairedHost(
         result.serverId,
         cleanLabel(name, "PolyDock PC"),
@@ -121,6 +136,7 @@ class PolyDockClient(private val phone: PhoneInfo, private val udpPort: Int = Po
         result.pairingKey,
         HostAddresses.candidates(usb = false, discovered = addresses, stored = emptyList()),
         port,
+        udpPort,
     )
 
     private companion object {

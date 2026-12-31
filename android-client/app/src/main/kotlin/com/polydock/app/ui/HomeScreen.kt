@@ -50,6 +50,7 @@ fun HomeScreen(model: MainViewModel, connection: ConnectionState, onConnect: (Pa
         val active = when (connection) {
             is ConnectionState.Connecting -> "Connecting to ${connection.pcName}…"
             is ConnectionState.Connected -> "Connected to ${connection.pcName}"
+            is ConnectionState.Reconnecting -> "Reconnecting to ${connection.pcName}…"
             else -> null
         }
         if (active != null) {

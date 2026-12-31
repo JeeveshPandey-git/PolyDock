@@ -63,6 +63,34 @@ class PairedHostStoreTest {
     }
 
     @Test
+    fun theUdpPortIsStored() {
+        PairedHostStore(file, box).save(host().copy(udpPort = 50000))
+
+        assertEquals(50000, PairedHostStore(file, box).list().single().udpPort)
+    }
+
+    @Test
+    fun aFileFromBeforeTheUdpPortStillLoads() {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(bytes).use { out ->
+            out.writeInt(1) // Format 1.
+            out.writeInt(1)
+            out.writeUTF(SERVER_ID)
+            out.writeUTF("DESKTOP")
+            out.write(FINGERPRINT)
+            out.write(KEY)
+            out.writeInt(0)
+            out.writeInt(47810)
+        }
+        file.writeBytes(box.seal(bytes.toByteArray()))
+
+        val loaded = PairedHostStore(file, box).list().single()
+
+        assertEquals(47810, loaded.port)
+        assertEquals(47811, loaded.udpPort)
+    }
+
+    @Test
     fun anUnreadableFileMeansNothingIsPaired() {
         file.writeBytes(byteArrayOf(1, 2, 3))
 

@@ -12,6 +12,8 @@ data class DiscoveredPc(
     /** Null if the PC did not advertise a readable one. */
     val protocolVersion: Int?,
     val versionName: String,
+    /** Null when the PC advertises none, or an unusable one. */
+    val udpPort: Int? = null,
 ) {
     companion object {
         private val ID = Regex("[A-Za-z0-9_-]{1,64}")
@@ -32,12 +34,17 @@ data class DiscoveredPc(
 
             return DiscoveredPc(
                 id,
-                name.filter { !it.isISOControl() }.take(64),
+                printable(name).take(64),
                 local,
                 port,
                 text("pv")?.toIntOrNull(),
-                text("ver").orEmpty().take(32),
+                printable(text("ver").orEmpty()).take(32),
+                text("udp")?.toIntOrNull()?.takeIf { it in 1..65535 },
             )
         }
+
+        // Format characters include the bidirectional overrides that can disguise a name.
+        private fun printable(text: String) =
+            text.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }
     }
 }

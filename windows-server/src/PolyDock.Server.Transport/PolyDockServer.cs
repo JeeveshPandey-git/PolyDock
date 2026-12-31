@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using PolyDock.Server.Modules;
 using PolyDock.Server.Protocol;
 
 namespace PolyDock.Server.Transport;
@@ -19,7 +20,8 @@ public sealed partial class PolyDockServer : IAsyncDisposable
     private readonly SessionRegistry _sessions;
     private readonly ILog _log;
     private readonly FailureLimiter _limiter = new();
-    private readonly SemaphoreSlim _pending;
+    private readonly PendingConnections _pending;
+    private readonly ModuleHost _modules;
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<Task, bool> _connections = new();
     private readonly List<Task> _loops = [];
@@ -33,7 +35,8 @@ public sealed partial class PolyDockServer : IAsyncDisposable
         PairedDeviceStore devices,
         PairingCoordinator pairing,
         SessionRegistry sessions,
-        ILog? log = null)
+        ILog? log = null,
+        ModuleHost? modules = null)
     {
         _options = options;
         _identity = identity;
@@ -41,7 +44,9 @@ public sealed partial class PolyDockServer : IAsyncDisposable
         _pairing = pairing;
         _sessions = sessions;
         _log = log ?? NullLog.Instance;
-        _pending = new SemaphoreSlim(options.MaxPendingConnections);
+        _pending = new PendingConnections(options.MaxPendingConnections, options.MaxPendingPerAddress);
+        // The caller owns a host it passes in, and disposes it.
+        _modules = modules ?? new ModuleHost(_log);
         _devices.KeyRevoked += _sessions.EndForDevice;
     }
 
@@ -56,7 +61,7 @@ public sealed partial class PolyDockServer : IAsyncDisposable
     /// <summary>A phone finished pairing. Raised on a network thread.</summary>
     public event Action<string>? DevicePaired;
 
-    /// <summary>Where feature modules will receive audio, input and video.</summary>
+    /// <summary>Observes every datagram. Features receive theirs through the module host.</summary>
     public event DatagramHandler? DatagramReceived;
 
     /// <summary>
@@ -170,6 +175,8 @@ public sealed partial class PolyDockServer : IAsyncDisposable
 
         if (session.UdpRoute is not UdpRoute route || !route.Matches(from))
         {
+            // TCP refuses public addresses, so a datagram cannot move a session to one.
+            if (!IsLocalSource(from)) return;
             session.SetUdpRoute(UdpRoute.To(_udp!, from));
         }
 
@@ -181,12 +188,21 @@ public sealed partial class PolyDockServer : IAsyncDisposable
         if (header.StreamType == StreamType.Keepalive) return;
         try
         {
+            _modules.DispatchDatagram(session, header, plaintext.AsSpan(0, header.PayloadLength));
             DatagramReceived?.Invoke(session, header, plaintext.AsSpan(0, header.PayloadLength));
         }
         catch (Exception exception)
         {
             _log.Warn($"Datagram handler failed: {exception.GetType().Name}.");
         }
+    }
+
+    // Only runs when a session's address changes, so the allocation does not matter.
+    private static bool IsLocalSource(SocketAddress from)
+    {
+        var any = from.Family == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
+        var address = ((IPEndPoint)new IPEndPoint(any, 0).Create(from)).Address;
+        return LocalAddresses.IsLocal(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
     }
 
     private async Task KeepaliveLoopAsync()

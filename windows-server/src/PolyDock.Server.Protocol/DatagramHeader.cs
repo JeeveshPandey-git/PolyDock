@@ -14,6 +14,8 @@ public enum StreamType : byte
     Stylus = 0x07,
     Touch = 0x08,
     LaserPointer = 0x09,
+    /// <summary>Echo used by the internal diagnostic module.</summary>
+    Diagnostic = 0x7E,
     Keepalive = 0x7F,
 }
 
@@ -95,5 +97,5 @@ public readonly record struct DatagramHeader(
     }
 
     private static bool IsKnown(StreamType type) =>
-        type is (>= StreamType.MicAudio and <= StreamType.LaserPointer) or StreamType.Keepalive;
+        type is (>= StreamType.MicAudio and <= StreamType.LaserPointer) or StreamType.Diagnostic or StreamType.Keepalive;
 }

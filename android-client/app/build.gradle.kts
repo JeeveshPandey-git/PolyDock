@@ -69,6 +69,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:module"))
     implementation(project(":core:protocol"))
     implementation(project(":core:transport"))
     implementation(platform(libs.androidx.compose.bom))
