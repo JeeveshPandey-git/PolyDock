@@ -15,6 +15,7 @@ import com.polydock.app.data.DeviceProfile
 import com.polydock.app.data.KeystoreSecretBox
 import com.polydock.app.discovery.NsdDiscovery
 import com.polydock.app.ui.Permissions
+import com.polydock.input.InputModule
 import com.polydock.module.DiagnosticModule
 import com.polydock.module.ModuleHost
 import com.polydock.transport.HostAddresses
@@ -29,9 +30,14 @@ import java.util.concurrent.TimeUnit
 /** The objects shared by the screens and the connection service. */
 class PolyDockApplication : Application() {
     val phone: PhoneInfo by lazy { DeviceProfile.load(this) }
+    val input = InputModule()
+
     /** Feature modules are registered here and nowhere else. */
     val modules: ModuleHost by lazy {
-        ModuleHost { Log.w("PolyDock", it) }.apply { register(DiagnosticModule()) }
+        ModuleHost { Log.w("PolyDock", it) }.apply {
+            register(DiagnosticModule())
+            register(input)
+        }
     }
     val client: PolyDockClient by lazy { PolyDockClient(phone, modules) }
     val discovery: NsdDiscovery by lazy { NsdDiscovery(this) }

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Sockets;
 using PolyDock.Server.Modules;
+using PolyDock.Server.Modules.Input;
 using PolyDock.Server.Transport;
 
 namespace PolyDock.Server;
@@ -13,6 +14,7 @@ public sealed class AppHost : IAsyncDisposable
     private readonly SettingsStore _settingsStore;
     private readonly ServerIdentity _identity;
     private readonly AdbReverse _adb;
+    private readonly InputModule _input;
     private DnsSdAdvertiser? _advertiser;
     private CancellationTokenSource? _usbStop;
     private Task _usbTask = Task.CompletedTask;
@@ -27,6 +29,8 @@ public sealed class AppHost : IAsyncDisposable
         _identity = ServerIdentity.LoadOrCreate(dataDirectory, protector);
         Modules = new ModuleHost(Log);
         Modules.Register(new DiagnosticModule());
+        _input = new InputModule(new SendInputInjector(), Settings.InputEnabled);
+        Modules.Register(_input);
         Server = new PolyDockServer(
             new ServerOptions { TcpPort = Settings.TcpPort, UdpPort = Settings.UdpPort },
             _identity, Devices, Pairing, Sessions, Log, Modules);
@@ -117,6 +121,20 @@ public sealed class AppHost : IAsyncDisposable
     }
 
     public void SetKeepRunningInTray(bool keep) => Save(Settings with { KeepRunningInTray = keep });
+
+    public void SetInputEnabled(bool enabled)
+    {
+        if (enabled == Settings.InputEnabled) return;
+        Save(Settings with { InputEnabled = enabled });
+        // Releasing held input happens before this returns; telling the phones follows.
+        _ = _input.SetEnabledAsync(enabled).AsTask();
+    }
+
+    /// <summary>For the status line. A module disabled after an error stays unavailable.</summary>
+    public string InputStatus => Modules.Availability(InputModule.ModuleId) is { CanRun: false, Reason: var reason }
+        && IsRunning && Sessions.Snapshot().Count > 0
+            ? $"Unavailable: {reason}"
+            : Settings.InputEnabled ? "Ready: phones can control this PC" : "Off: phone input is ignored";
 
     private void Save(ServerSettings settings)
     {

@@ -161,6 +161,20 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>The safety toggle for the Input module.</summary>
+    public bool InputEnabled
+    {
+        get => _host.Settings.InputEnabled;
+        set
+        {
+            _host.SetInputEnabled(value);
+            Raise();
+            Raise(nameof(InputStatus));
+        }
+    }
+
+    public string InputStatus => _host.InputStatus;
+
     public bool KeepRunningInTray
     {
         get => _host.Settings.KeepRunningInTray;
@@ -212,6 +226,8 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Once a second: the countdown and expiry.</summary>
     public void Tick()
     {
+        // A module can be disabled on a network thread; this picks it up.
+        Raise(nameof(InputStatus));
         if (IsPairingOpen) RefreshPairing();
     }
 

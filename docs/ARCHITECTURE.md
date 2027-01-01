@@ -93,6 +93,11 @@ when a module first needs them.
 
 `diagnostic` is an internal echo module that exercises both routes.
 
+**Input (checkpoint 2A).** One `input` module serves the touchpad, the keyboard and the
+presentation commands. On Windows it injects through `IInputInjector` (`SendInput`), so
+tests never move the real cursor. On Android the logic is the plain JVM project
+`feature/input`, and its Compose screens are in `app/.../ui/input`.
+
 **Reconnect (Android).** A live session that drops is retried with waits of 1, 2, 4, 8,
 16 and then 30 seconds, at most 8 times. A session that lasted 10 seconds resets the
 count. Refusals (authentication, certificate, version, protocol) are not retried. A manual
@@ -107,7 +112,7 @@ disconnect cancels, and switching Wi-Fi/USB retries at once.
 | 3 | controller | datagram up | VIIPER, ViGEmBus, vJoy, `SendInput` | Compose canvas, sensors | 5 |
 | 4 | macropad | control | `SendInput`, process launch, Core Audio, PowerShell | Compose grid | 2 |
 | 5 | input | control + datagram up | `SendInput` | multi-touch, IME | 2 |
-| 6 | presenter | control + datagram up | `SendInput`, click-through overlay | gyroscope | 2 |
+| 6 | presenter | control + datagram up | slide keys in `input` (done); laser overlay (not built) | buttons, timer (done); gyroscope (not built) | 2 |
 | 7 | tablet | datagram up | `InjectSyntheticPointerInput` (`PT_PEN`) | `MotionEvent` stylus axes | 3 |
 | 8 | webcam | datagram up | MF H.264 decode, `MFCreateVirtualCamera` | CameraX, `MediaCodec` | 6 |
 | 9 | display | datagram both | DXGI duplication, MF encode, `PT_TOUCH` | `MediaCodec`, `SurfaceView` | 6 |

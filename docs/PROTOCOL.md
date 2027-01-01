@@ -154,6 +154,7 @@ message Envelope {
     StreamControl stream = 20;      // start, stop, parameters, keyframe request
     // Feature messages are added from field 100 in the phase that implements them.
     DiagnosticEcho diagnostic = 100;  // internal echo: { bool reply, bytes data }
+    InputMessage input = 101;         // section 9
   }
 }
 ```
@@ -251,7 +252,9 @@ Button bits: 0 A/Cross, 1 B/Circle, 2 X/Square, 3 Y/Triangle, 4 LB/L1, 5 RB/R1,
 ### 6.2 POINTER_MOTION (8 bytes)
 
 `i16 dx, i16 dy` in 1/16 pixel; `i16 scroll_x, i16 scroll_y` in wheel units (120 per
-notch). Lost packets are not resent.
+notch). Right and down are positive for `dx` and `dy`; right and up (away from the user)
+are positive for scrolling. Lost packets are not resent. The PC keeps the part of a pixel
+left over for the next packet.
 
 ### 6.3 STYLUS (2 bytes + 12 per sample)
 
@@ -303,3 +306,29 @@ written to a tunnel connection as `u16 length` + datagram, after authentication.
 Raise `protocolVersion` in `/version.json` for any change an older peer would
 misread. Adding optional Protobuf fields does not require it. Never reuse a field
 number or stream type ID.
+
+## 9. Input suite (module `input`)
+
+Pointer motion and scrolling use `POINTER_MOTION` datagrams (section 6.2). Everything else
+is an `InputMessage` on `CONTROL`, so a button or key release cannot be lost.
+
+| `InputMessage.event` | Direction | Content |
+|---|---|---|
+| `pointer_button` | phone to PC | `LEFT`, `RIGHT` or `MIDDLE`, with an action |
+| `key` | phone to PC | a `KeyCode`, or an ASCII letter or digit for shortcuts; an action; modifier bits |
+| `text` | phone to PC | up to 1024 UTF-16 units, typed as Unicode; newline is Enter, tab is Tab, other control characters are dropped |
+| `presentation` | phone to PC | next, previous, start, end, black screen, white screen |
+| `release_all` | phone to PC | release everything this phone holds |
+| `state` | PC to phone | `enabled` (the safety switch) and capability bits |
+
+- Actions: `TAP`, `DOWN`, `UP`. Modifier bits apply to `TAP`: Control 1, Alt 2, Shift 4,
+  Windows 8.
+- Capability bits: pointer 1, scroll 2, keyboard 4, text 8, presentation 16.
+- The PC sends `state` when a session starts and whenever the switch changes. While it is
+  off, everything except `release_all` is ignored.
+- The PC tracks what each session holds and releases it when the session ends, on
+  `release_all`, when the switch is turned off and at exit. A button or key held by two
+  phones stays down until both release it.
+- Presentation commands press Page Down, Page Up, F5, Esc, B and W in the focused window.
+
+Golden values: `protocol/testvectors/input-v1.properties`.

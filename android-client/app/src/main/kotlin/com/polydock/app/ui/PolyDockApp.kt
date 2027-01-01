@@ -20,6 +20,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.polydock.app.ui.input.KeyboardScreen
+import com.polydock.app.ui.input.PresenterScreen
+import com.polydock.app.ui.input.TouchpadScreen
 
 /** The screens, the dialogs and the things that follow the app's visibility. */
 @Composable
@@ -44,7 +47,7 @@ fun PolyDockApp(model: MainViewModel = viewModel()) {
     val askForNotifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    BackHandler(enabled = model.screen != Screen.Home) { model.show(Screen.Home) }
+    BackHandler(enabled = model.screen != Screen.Home) { model.back() }
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -64,6 +67,9 @@ fun PolyDockApp(model: MainViewModel = viewModel()) {
                 Screen.Scanner -> QrScannerScreen(onText = model::onQrScanned, onBack = { model.show(Screen.Home) })
                 Screen.Status -> StatusScreen(model, connection)
                 Screen.About -> AboutScreen(model.phone.deviceName, onBack = { model.show(Screen.Home) })
+                Screen.Touchpad -> TouchpadScreen(model)
+                Screen.Keyboard -> KeyboardScreen(model)
+                Screen.Presenter -> PresenterScreen(model)
             }
         }
     }

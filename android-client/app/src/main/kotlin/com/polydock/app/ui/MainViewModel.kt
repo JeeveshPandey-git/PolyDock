@@ -2,6 +2,7 @@ package com.polydock.app.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +34,15 @@ sealed interface Screen {
     data object Status : Screen
 
     data object About : Screen
+
+    /** Screens reached from the connection screen. */
+    sealed interface Control : Screen
+
+    data object Touchpad : Control
+
+    data object Keyboard : Control
+
+    data object Presenter : Control
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -43,6 +53,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val discovered = app.discovery.found
     val discoveryFailed = app.discovery.failed
     val phone get() = app.phone
+    val input = app.input
+
+    var sensitivity by mutableStateOf(preferences.getFloat(KEY_SENSITIVITY, 1f))
+        private set
+
+    // Off in the emulator: there an injected click can land back on the pad and repeat forever.
+    var tapToClick by mutableStateOf(preferences.getBoolean(KEY_TAP_TO_CLICK, Build.HARDWARE != "ranchu"))
+        private set
 
     var screen by mutableStateOf<Screen>(Screen.Home)
         private set
@@ -68,6 +86,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun show(next: Screen) {
         screen = next
+    }
+
+    fun back() {
+        screen = if (screen is Screen.Control) Screen.Status else Screen.Home
+    }
+
+    fun changeSensitivity(value: Float) {
+        sensitivity = value
+        preferences.edit().putFloat(KEY_SENSITIVITY, value).apply()
+    }
+
+    fun changeTapToClick(value: Boolean) {
+        tapToClick = value
+        preferences.edit().putBoolean(KEY_TAP_TO_CLICK, value).apply()
     }
 
     fun dismissMessage() {
@@ -198,6 +230,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
+        const val KEY_SENSITIVITY = "touchpadSensitivity"
+        const val KEY_TAP_TO_CLICK = "tapToClick"
+
         val NEEDS_LOCAL_NETWORK = UserMessage(
             "Local network access is off",
             "Android needs your permission before PolyDock can reach a PC over Wi-Fi. " +

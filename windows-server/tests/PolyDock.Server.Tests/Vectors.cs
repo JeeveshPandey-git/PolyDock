@@ -23,6 +23,8 @@ internal sealed class Vectors
 
     public static Vectors Auth { get; } = new("auth-v1.properties");
 
+    public static Vectors Input { get; } = new("input-v1.properties");
+
     public string Text(string key) => _values[key];
 
     public byte[] Bytes(string key) => Convert.FromHexString(_values[key]);

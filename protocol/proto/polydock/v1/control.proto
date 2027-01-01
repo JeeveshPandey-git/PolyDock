@@ -24,6 +24,7 @@ message Envelope {
     StreamControl stream = 20;
     // Feature messages are added from field 100 in the phase that implements them.
     DiagnosticEcho diagnostic = 100;
+    InputMessage input = 101;
   }
 }
 
@@ -31,6 +32,129 @@ message Envelope {
 message DiagnosticEcho {
   bool reply = 1;
   bytes data = 2;
+}
+
+// ---- Input suite: module "input" (PROTOCOL.md section 9) ----
+// Pointer motion and scroll are datagrams (section 6.2). Everything that must not be
+// lost is here.
+
+message InputMessage {
+  oneof event {
+    InputPointerButton pointer_button = 1;
+    InputKey key = 2;
+    InputText text = 3;
+    InputPresentation presentation = 4;
+    InputReleaseAll release_all = 5;
+    InputState state = 6;  // PC to phone only
+  }
+}
+
+// Bit flags, combined in InputState.capabilities.
+enum InputCapability {
+  INPUT_CAPABILITY_NONE = 0;
+  INPUT_CAPABILITY_POINTER = 1;
+  INPUT_CAPABILITY_SCROLL = 2;
+  INPUT_CAPABILITY_KEYBOARD = 4;
+  INPUT_CAPABILITY_TEXT = 8;
+  INPUT_CAPABILITY_PRESENTATION = 16;
+}
+
+// Bit flags, combined in InputKey.modifiers.
+enum InputModifier {
+  INPUT_MODIFIER_NONE = 0;
+  INPUT_MODIFIER_CONTROL = 1;
+  INPUT_MODIFIER_ALT = 2;
+  INPUT_MODIFIER_SHIFT = 4;
+  INPUT_MODIFIER_META = 8;  // the Windows key
+}
+
+enum InputAction {
+  INPUT_ACTION_UNSPECIFIED = 0;
+  INPUT_ACTION_TAP = 1;  // press and release
+  INPUT_ACTION_DOWN = 2;
+  INPUT_ACTION_UP = 3;
+}
+
+enum PointerButton {
+  POINTER_BUTTON_UNSPECIFIED = 0;
+  POINTER_BUTTON_LEFT = 1;
+  POINTER_BUTTON_RIGHT = 2;
+  POINTER_BUTTON_MIDDLE = 3;
+}
+
+enum KeyCode {
+  KEY_CODE_UNSPECIFIED = 0;
+  KEY_CODE_ESCAPE = 1;
+  KEY_CODE_TAB = 2;
+  KEY_CODE_ENTER = 3;
+  KEY_CODE_BACKSPACE = 4;
+  KEY_CODE_DELETE = 5;
+  KEY_CODE_INSERT = 6;
+  KEY_CODE_HOME = 7;
+  KEY_CODE_END = 8;
+  KEY_CODE_PAGE_UP = 9;
+  KEY_CODE_PAGE_DOWN = 10;
+  KEY_CODE_ARROW_LEFT = 11;
+  KEY_CODE_ARROW_UP = 12;
+  KEY_CODE_ARROW_RIGHT = 13;
+  KEY_CODE_ARROW_DOWN = 14;
+  KEY_CODE_SPACE = 15;
+  KEY_CODE_CONTROL = 16;
+  KEY_CODE_ALT = 17;
+  KEY_CODE_SHIFT = 18;
+  KEY_CODE_META = 19;
+  KEY_CODE_F1 = 20;
+  KEY_CODE_F2 = 21;
+  KEY_CODE_F3 = 22;
+  KEY_CODE_F4 = 23;
+  KEY_CODE_F5 = 24;
+  KEY_CODE_F6 = 25;
+  KEY_CODE_F7 = 26;
+  KEY_CODE_F8 = 27;
+  KEY_CODE_F9 = 28;
+  KEY_CODE_F10 = 29;
+  KEY_CODE_F11 = 30;
+  KEY_CODE_F12 = 31;
+}
+
+enum PresentationAction {
+  PRESENTATION_ACTION_UNSPECIFIED = 0;
+  PRESENTATION_ACTION_NEXT = 1;
+  PRESENTATION_ACTION_PREVIOUS = 2;
+  PRESENTATION_ACTION_START = 3;
+  PRESENTATION_ACTION_END = 4;
+  PRESENTATION_ACTION_BLACK_SCREEN = 5;
+  PRESENTATION_ACTION_WHITE_SCREEN = 6;
+}
+
+message InputPointerButton {
+  PointerButton button = 1;
+  InputAction action = 2;
+}
+
+message InputKey {
+  oneof target {
+    KeyCode key = 1;
+    uint32 character = 2;  // ASCII A-Z, a-z or 0-9, for shortcuts such as Ctrl+C
+  }
+  InputAction action = 3;
+  uint32 modifiers = 4;  // InputModifier bits, TAP only
+}
+
+message InputText {
+  string text = 1;  // at most 1024 UTF-16 code units
+}
+
+message InputPresentation {
+  PresentationAction action = 1;
+}
+
+// Release every button and key this phone holds.
+message InputReleaseAll {}
+
+message InputState {
+  bool enabled = 1;  // false while the PC's safety toggle is off
+  uint32 capabilities = 2;  // InputCapability bits
 }
 
 // ---- Session setup (PROTOCOL.md section 4) ----

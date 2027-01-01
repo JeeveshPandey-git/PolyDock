@@ -12,8 +12,8 @@ Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.js
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Blueprint and versioning | Approved |
-| 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | Code complete: 1A to 1C verified and committed; 1D (modules, reconnect, hardening) written, awaiting the owner's build and test. Phone mDNS and camera QR still need a device |
-| 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | Not started |
+| 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | Complete: verified on Windows and Android by the owner, tagged `v0.1.0-alpha`. Phone mDNS and camera QR still need a device |
+| 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | 2A (touchpad, keyboard, presentation commands; `PROTOCOL.md` section 9) written, awaiting the owner's build and live test. Laser pointer, macro pad and media not started |
 | 3 | Clipboard, file shelf, notifications, drawing tablet | Not started |
 | 4 | PC microphone, PC speaker | Not started |
 | 5 | Multi-mode controller and layout editor | Not started |

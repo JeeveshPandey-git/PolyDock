@@ -6,6 +6,12 @@ All notable changes to PolyDock are recorded here. Add notes under **Unreleased*
 ## [Unreleased]
 
 ### Added
+- Input Suite (checkpoint 2A): touchpad with tap, two-finger scroll, three buttons and drag
+  lock; keyboard with text, utility keys and sticky modifiers; presentation remote with a
+  timer. The PC has a switch that turns phone input off, and releases anything held when a
+  phone disconnects.
+- `POINTER_MOTION` datagrams and `InputMessage` control messages, with golden vectors in
+  `protocol/testvectors/input-v1.properties`.
 - Windows server backbone (checkpoint 1B): TLS listener and encrypted UDP socket, QR and
   PIN (J-PAKE) pairing, session authentication, protocol version refusal, DNS-SD
   advertising, `adb reverse` USB mode, and a dark WPF window with a tray icon.

@@ -12,6 +12,9 @@ public sealed record ServerSettings
     public bool UsbModeEnabled { get; init; }
 
     public bool KeepRunningInTray { get; init; } = true;
+
+    /// <summary>The safety toggle for touchpad, keyboard and presentation control.</summary>
+    public bool InputEnabled { get; init; } = true;
 }
 
 public sealed class SettingsStore(string directory)

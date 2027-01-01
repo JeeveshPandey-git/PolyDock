@@ -1,9 +1,11 @@
 package com.polydock.app.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.polydock.app.connection.ConnectionState
 
 @Composable
@@ -19,6 +21,15 @@ fun StatusScreen(model: MainViewModel, connection: ConnectionState) {
             }
 
             is ConnectionState.Connected -> {
+                Button(onClick = { model.show(Screen.Touchpad) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Touchpad")
+                }
+                Button(onClick = { model.show(Screen.Keyboard) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Keyboard")
+                }
+                Button(onClick = { model.show(Screen.Presenter) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Presentation remote")
+                }
                 Panel {
                     Fact("Connected to", connection.pcName)
                     Fact("Transport", "${transport(connection.usb)} · ${connection.address}")

@@ -67,6 +67,16 @@
 
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
+                                <TextBlock Style="{StaticResource Heading}" Text="Touchpad, keyboard and slides" />
+                                <TextBlock Style="{StaticResource Value}" Margin="0,0,0,6"
+                                           Text="{Binding InputStatus, Mode=OneWay}" />
+                                <CheckBox Content="Allow paired phones to control this PC"
+                                          IsChecked="{Binding InputEnabled}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
                                 <TextBlock Style="{StaticResource Heading}" Text="This PC" />
                                 <DockPanel Style="{StaticResource Row}">
                                     <TextBlock Style="{StaticResource Label}" Text="Server" />
