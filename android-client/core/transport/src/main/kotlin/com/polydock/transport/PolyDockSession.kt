@@ -1,5 +1,6 @@
 package com.polydock.transport
 
+import com.polydock.module.BulkConnection
 import com.polydock.module.ModuleHost
 import com.polydock.module.ModuleSession
 import com.polydock.protocol.DatagramHeader
@@ -39,6 +40,7 @@ class PolyDockSession(
     private val pingIntervalMillis: Long = 2_000,
     private val keepaliveIntervalMillis: Long = 1_000,
     private val modules: ModuleHost? = null,
+    private val bulk: (() -> BulkConnection)? = null,
 ) : Closeable, ModuleSession {
     private val sealer = DatagramSealer(keys.clientToServer, protocolVersion, sessionId)
     private val opener = DatagramOpener(keys.serverToClient, protocolVersion, sessionId)
@@ -94,6 +96,11 @@ class PolyDockSession(
                 // A dead link is noticed by the read loops.
             }
         }
+    }
+
+    override fun openBulk(): BulkConnection {
+        if (closed.get()) throw IOException("The session has ended.")
+        return bulk?.invoke() ?: super.openBulk()
     }
 
     override fun close() = end(null)

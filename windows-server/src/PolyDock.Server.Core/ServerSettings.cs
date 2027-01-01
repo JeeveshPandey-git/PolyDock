@@ -15,6 +15,13 @@ public sealed record ServerSettings
 
     /// <summary>The safety toggle for touchpad, keyboard and presentation control.</summary>
     public bool InputEnabled { get; init; } = true;
+
+    public bool ClipboardSyncEnabled { get; init; } = true;
+
+    public bool FileTransferEnabled { get; init; } = true;
+
+    /// <summary>Where received files go. Null means Downloads\PolyDock in the user profile.</summary>
+    public string? ReceiveFolder { get; init; }
 }
 
 public sealed class SettingsStore(string directory)

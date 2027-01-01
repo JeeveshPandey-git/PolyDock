@@ -12,6 +12,7 @@ import com.polydock.app.PolyDockApplication
 import com.polydock.app.connection.ConnectionService
 import com.polydock.app.connection.ConnectionState
 import com.polydock.app.connection.targetFor
+import com.polydock.app.data.outgoingFile
 import com.polydock.app.discovery.DiscoveredPc
 import com.polydock.protocol.PairingUri
 import com.polydock.protocol.PolyDockPorts
@@ -43,6 +44,8 @@ sealed interface Screen {
     data object Keyboard : Control
 
     data object Presenter : Control
+
+    data object Sync : Control
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -54,6 +57,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val discoveryFailed = app.discovery.failed
     val phone get() = app.phone
     val input = app.input
+    val sync get() = app.sync
+    val syncState = app.syncState
+
+    var autoClipboard by mutableStateOf(preferences.getBoolean(PolyDockApplication.KEY_AUTO_CLIPBOARD, true))
+        private set
+
+    fun changeAutoClipboard(value: Boolean) {
+        autoClipboard = value
+        preferences.edit().putBoolean(PolyDockApplication.KEY_AUTO_CLIPBOARD, value).apply()
+        app.sync.autoSync = value
+    }
+
+    /** The button: sends what is on the clipboard now, even if it was synced before. */
+    fun sendClipboard() {
+        val text = app.clipboard.read()
+        if (text.isNullOrEmpty()) {
+            message = UserMessage("Nothing to send", "The phone's clipboard holds no text.")
+        } else {
+            app.sync.onLocalClipboard(text, manual = true)
+        }
+    }
+
+    fun sendFiles(uris: List<android.net.Uri>) = app.sync.sendFiles(uris.map { outgoingFile(app, it) })
 
     var sensitivity by mutableStateOf(preferences.getFloat(KEY_SENSITIVITY, 1f))
         private set

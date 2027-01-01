@@ -66,6 +66,11 @@ public sealed class ModuleHost(ILog? log = null) : IAsyncDisposable
             }
         }
 
+        if (module is IBulkModule && _modules.Any(e => e.Module is IBulkModule))
+        {
+            throw new ArgumentException("Another module already takes BULK connections.", nameof(module));
+        }
+
         var entry = new Entry(module);
         _modules.Add(entry);
         foreach (var message in module.ControlMessages) _byMessage[message] = entry;
@@ -201,6 +206,31 @@ public sealed class ModuleHost(ILog? log = null) : IAsyncDisposable
         Report(entry, "handle a datagram", failure);
         _ = DisableAsync(entry).AsTask();
         return false;
+    }
+
+    /// <summary>
+    /// Gives a BULK connection to the running module that takes them. False when there is none.
+    /// A failed transfer does not disable the module.
+    /// </summary>
+    public async ValueTask<bool> HandleBulkAsync(
+        IModuleSession session, Stream stream, CancellationToken cancellationToken)
+    {
+        var entry = _modules.FirstOrDefault(e => e.Module is IBulkModule);
+        if (entry is null || !_sessions.TryGetValue(session.Id, out var state) || !IsStarted(state, entry))
+        {
+            return false;
+        }
+
+        try
+        {
+            await ((IBulkModule)entry.Module).HandleBulkAsync(session, stream, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Report(entry, "handle a transfer", exception);
+        }
+
+        return true;
     }
 
     /// <summary>Stops the modules of a session that ended. Safe to call twice.</summary>

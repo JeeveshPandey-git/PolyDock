@@ -18,4 +18,10 @@ class MainActivity : ComponentActivity() {
             PolyDockTheme { PolyDockApp() }
         }
     }
+
+    // Copies made in other apps are picked up when this one gets focus again.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) (application as PolyDockApplication).syncClipboard()
+    }
 }

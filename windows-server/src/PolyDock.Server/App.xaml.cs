@@ -13,6 +13,7 @@ public partial class App : System.Windows.Application
 
     private Mutex? _singleInstance;
     private AppHost? _host;
+    private WpfClipboard? _clipboard;
     private MainViewModel? _viewModel;
     private MainWindow? _window;
     private TrayIcon? _tray;
@@ -36,7 +37,8 @@ public partial class App : System.Windows.Application
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PolyDock");
         try
         {
-            _host = new AppHost(dataDirectory, new DpapiSecretProtector());
+            _clipboard = new WpfClipboard();
+            _host = new AppHost(dataDirectory, new DpapiSecretProtector(), _clipboard);
         }
         catch (Exception exception) when (exception is InvalidDataException or CryptographicException
             or IOException or UnauthorizedAccessException)
@@ -125,6 +127,7 @@ public partial class App : System.Windows.Application
             Task.Run(() => host.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(8));
         }
 
+        _clipboard?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }

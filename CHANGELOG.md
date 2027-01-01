@@ -6,6 +6,11 @@ All notable changes to PolyDock are recorded here. Add notes under **Unreleased*
 ## [Unreleased]
 
 ### Added
+- Clipboard and file sync (checkpoint 2B): two-way text clipboard with loop suppression,
+  and two-way file transfer with SHA-256 verification, progress and cancel. The PC saves
+  to `Downloads\PolyDock` (changeable) and the phone to `Download/PolyDock`.
+- `SyncMessage` control messages and `BULK` file framing, with golden vectors in
+  `protocol/testvectors/sync-v1.properties`.
 - Input Suite (checkpoint 2A): touchpad with tap, two-finger scroll, three buttons and drag
   lock; keyboard with text, utility keys and sticky modifiers; presentation remote with a
   timer. The PC has a switch that turns phone input off, and releases anything held when a
@@ -29,7 +34,12 @@ All notable changes to PolyDock are recorded here. Add notes under **Unreleased*
 ### Changed
 - The Android paired PC file also stores the UDP port; older files still load.
 
+### Known issues
+- With the 3 second delay, "Send text" into Notepad typed the first word correctly, then
+  repeated the last letter of the second word. Minor; cause not confirmed, not yet fixed.
+
 ### Security
+- Received file names are cleaned against path traversal and reserved Windows names.
 - Limited pending unauthenticated connections per address, serialised PC control writes,
   refused UDP route changes to non-local addresses and removed disguising characters
   from discovered PC names.

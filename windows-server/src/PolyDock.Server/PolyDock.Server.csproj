@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Modules\PolyDock.Server.Modules.Input\PolyDock.Server.Modules.Input.csproj" />
+    <ProjectReference Include="..\Modules\PolyDock.Server.Modules.Sync\PolyDock.Server.Modules.Sync.csproj" />
     <ProjectReference Include="..\PolyDock.Server.Core\PolyDock.Server.Core.csproj" />
     <ProjectReference Include="..\PolyDock.Server.Protocol\PolyDock.Server.Protocol.csproj" />
     <ProjectReference Include="..\PolyDock.Server.Transport\PolyDock.Server.Transport.csproj" />

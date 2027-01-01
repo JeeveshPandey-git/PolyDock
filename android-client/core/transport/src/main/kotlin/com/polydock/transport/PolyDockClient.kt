@@ -1,5 +1,6 @@
 package com.polydock.transport
 
+import com.polydock.module.BulkConnection
 import com.polydock.module.ModuleHost
 import com.polydock.protocol.DatagramKeys
 import com.polydock.protocol.PairingUri
@@ -73,6 +74,12 @@ class PolyDockClient(private val phone: PhoneInfo, private val modules: ModuleHo
             val session = PolyDockSession(
                 control.channel, link, keys, auth.sessionId, phone.protocolVersion, listener,
                 modules = modules,
+                bulk = {
+                    val connection = openBulk(host, address, auth.sessionId)
+                    // A stalled download must not wait for ever.
+                    connection.socket.soTimeout = BULK_TIMEOUT
+                    BulkConnection(connection.socket.inputStream, connection.socket.outputStream, connection)
+                },
             )
             return ConnectedSession(session, address, auth.pcVersionName, auth.pcCodename)
         } catch (failure: Throwable) {
@@ -143,5 +150,6 @@ class PolyDockClient(private val phone: PhoneInfo, private val modules: ModuleHo
         const val HANDSHAKE_TIMEOUT = 10_000
         const val PAIRING_TIMEOUT = 30_000
         const val SILENCE_TIMEOUT = 6_000
+        const val BULK_TIMEOUT = 30_000
     }
 }

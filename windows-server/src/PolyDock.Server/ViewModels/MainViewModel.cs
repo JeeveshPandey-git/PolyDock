@@ -40,6 +40,7 @@ public sealed class MainViewModel : ObservableObject
         _dispatch = dispatch;
         _renderQr = renderQr;
         _confirm = confirm;
+        Sync = new SyncViewModel(host, dispatch);
 
         OpenPairingCommand = new RelayCommand(_ => OpenPairing());
         ClosePairingCommand = new RelayCommand(_ => LeavePairing());
@@ -54,6 +55,8 @@ public sealed class MainViewModel : ObservableObject
         host.Server.VersionMismatch += info => _dispatch(() => Warn(info.Message));
         host.Server.DevicePaired += name => _dispatch(() => Paired(name));
     }
+
+    public SyncViewModel Sync { get; }
 
     /// <summary>A title and message worth a tray balloon.</summary>
     public event Action<string, string>? Notification;

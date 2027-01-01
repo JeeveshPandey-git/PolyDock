@@ -11,6 +11,8 @@ import com.polydock.app.connection.ReconnectPolicy
 import com.polydock.app.connection.Scheduler
 import com.polydock.app.connection.Target
 import com.polydock.app.connection.targetFor
+import com.polydock.app.data.AndroidClipboard
+import com.polydock.app.data.DownloadsStore
 import com.polydock.app.data.DeviceProfile
 import com.polydock.app.data.KeystoreSecretBox
 import com.polydock.app.discovery.NsdDiscovery
@@ -18,6 +20,8 @@ import com.polydock.app.ui.Permissions
 import com.polydock.input.InputModule
 import com.polydock.module.DiagnosticModule
 import com.polydock.module.ModuleHost
+import com.polydock.sync.SyncModule
+import com.polydock.sync.SyncState
 import com.polydock.transport.HostAddresses
 import com.polydock.transport.PairedHost
 import com.polydock.transport.PairedHostStore
@@ -26,17 +30,37 @@ import com.polydock.transport.PolyDockClient
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The objects shared by the screens and the connection service. */
 class PolyDockApplication : Application() {
     val phone: PhoneInfo by lazy { DeviceProfile.load(this) }
     val input = InputModule()
+    val clipboard: AndroidClipboard by lazy { AndroidClipboard(this) }
+    val syncState = MutableStateFlow(SyncState())
+    val sync: SyncModule by lazy {
+        SyncModule(clipboard, DownloadsStore(this)).apply {
+            autoSync = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_CLIPBOARD, true)
+            observe { syncState.value = it }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        clipboard.watch(::syncClipboard)
+    }
+
+    /** Sends a new local copy. Does nothing unless the app has focus, as Android requires. */
+    fun syncClipboard() {
+        if (sync.autoSync) clipboard.readNew()?.let(sync::onLocalClipboard)
+    }
 
     /** Feature modules are registered here and nowhere else. */
     val modules: ModuleHost by lazy {
         ModuleHost { Log.w("PolyDock", it) }.apply {
             register(DiagnosticModule())
             register(input)
+            register(sync)
         }
     }
     val client: PolyDockClient by lazy { PolyDockClient(phone, modules) }
@@ -90,5 +114,6 @@ class PolyDockApplication : Application() {
     companion object {
         const val PREFERENCES = "polydock"
         const val KEY_USB = "usb"
+        const val KEY_AUTO_CLIPBOARD = "autoClipboard"
     }
 }

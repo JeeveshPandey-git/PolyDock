@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Sockets;
 using PolyDock.Server.Modules;
 using PolyDock.Server.Modules.Input;
+using PolyDock.Server.Modules.Sync;
 using PolyDock.Server.Transport;
 
 namespace PolyDock.Server;
@@ -19,7 +20,7 @@ public sealed class AppHost : IAsyncDisposable
     private CancellationTokenSource? _usbStop;
     private Task _usbTask = Task.CompletedTask;
 
-    public AppHost(string dataDirectory, ISecretProtector protector)
+    public AppHost(string dataDirectory, ISecretProtector protector, IClipboard clipboard)
     {
         DataDirectory = dataDirectory;
         Log = new FileLog(Path.Combine(dataDirectory, "polydock.log"));
@@ -31,6 +32,9 @@ public sealed class AppHost : IAsyncDisposable
         Modules.Register(new DiagnosticModule());
         _input = new InputModule(new SendInputInjector(), Settings.InputEnabled);
         Modules.Register(_input);
+        Sync = new SyncModule(
+            clipboard, ReceiveFolder, Settings.ClipboardSyncEnabled, Settings.FileTransferEnabled);
+        Modules.Register(Sync);
         Server = new PolyDockServer(
             new ServerOptions { TcpPort = Settings.TcpPort, UdpPort = Settings.UdpPort },
             _identity, Devices, Pairing, Sessions, Log, Modules);
@@ -53,6 +57,12 @@ public sealed class AppHost : IAsyncDisposable
 
     /// <summary>Feature modules are registered here.</summary>
     public ModuleHost Modules { get; }
+
+    public SyncModule Sync { get; }
+
+    public string ReceiveFolder => string.IsNullOrWhiteSpace(Settings.ReceiveFolder)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "PolyDock")
+        : Settings.ReceiveFolder;
 
     public bool IsRunning { get; private set; }
 
@@ -128,6 +138,18 @@ public sealed class AppHost : IAsyncDisposable
         Save(Settings with { InputEnabled = enabled });
         // Releasing held input happens before this returns; telling the phones follows.
         _ = _input.SetEnabledAsync(enabled).AsTask();
+    }
+
+    public void SetSyncEnabled(bool clipboard, bool files)
+    {
+        Save(Settings with { ClipboardSyncEnabled = clipboard, FileTransferEnabled = files });
+        _ = Sync.SetEnabledAsync(clipboard, files);
+    }
+
+    public void SetReceiveFolder(string folder)
+    {
+        Save(Settings with { ReceiveFolder = folder });
+        Sync.ReceiveFolder = ReceiveFolder;
     }
 
     /// <summary>For the status line. A module disabled after an error stays unavailable.</summary>

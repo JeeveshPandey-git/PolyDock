@@ -47,6 +47,17 @@ public interface IModuleSession
 public sealed record ModuleContext(ILog Log);
 
 /// <summary>
+/// A module that also moves bytes over BULK connections. Only one module may implement it.
+/// </summary>
+public interface IBulkModule : IFeatureModule
+{
+    /// <summary>
+    /// Owns one authenticated BULK connection until it returns; the connection then closes.
+    /// </summary>
+    Task HandleBulkAsync(IModuleSession session, Stream stream, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// One feature. The host calls <see cref="InitAsync"/> once, then <see cref="StartAsync"/>
 /// and <see cref="StopAsync"/> around each phone session, and disposes the module at
 /// shutdown. Several phones may be connected, and datagrams arrive on network threads,

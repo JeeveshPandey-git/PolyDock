@@ -23,6 +23,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.polydock.app.ui.input.KeyboardScreen
 import com.polydock.app.ui.input.PresenterScreen
 import com.polydock.app.ui.input.TouchpadScreen
+import com.polydock.app.ui.sync.IncomingFileDialog
+import com.polydock.app.ui.sync.SyncScreen
 
 /** The screens, the dialogs and the things that follow the app's visibility. */
 @Composable
@@ -70,6 +72,7 @@ fun PolyDockApp(model: MainViewModel = viewModel()) {
                 Screen.Touchpad -> TouchpadScreen(model)
                 Screen.Keyboard -> KeyboardScreen(model)
                 Screen.Presenter -> PresenterScreen(model)
+                Screen.Sync -> SyncScreen(model)
             }
         }
     }
@@ -82,6 +85,8 @@ fun PolyDockApp(model: MainViewModel = viewModel()) {
             confirmButton = {},
         )
     }
+
+    IncomingFileDialog(model)
 
     model.message?.let { message ->
         AlertDialog(

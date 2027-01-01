@@ -1,6 +1,6 @@
 # PolyDock architecture
 
-Status: Phase 0 blueprint, updated for Phase 1 checkpoint 1D. Versions checked on 2026-12-26.
+Status: Phase 0 blueprint, updated for Phase 2 checkpoint 2B. Versions checked on 2026-12-26.
 
 ## 1. Overview
 
@@ -63,7 +63,8 @@ PolyDock/
 
 Module names (`<name>`): `input`, `macropad`, `presenter`, `media`, `clipboard`,
 `fileshelf`, `notifications`, `tablet`, `microphone`, `speaker`, `controller`,
-`webcam`, `display`.
+`webcam`, `display`. As built, `input` also holds the 2A presentation commands and `sync`
+holds the clipboard and file transfer of checkpoint 2B.
 
 ## 3. Module contract
 
@@ -88,8 +89,13 @@ phone can grey out a feature the PC cannot provide and show why.
 
 To add a feature: add its messages to the protocol, implement the module on both sides
 and register it in `AppHost` (C#) and `PolyDockApplication` (Kotlin). The transport does
-not change. Bulk transfer and settings storage are added to the contract in Phase 2 or 3,
-when a module first needs them.
+not change.
+
+Bulk transfer (checkpoint 2B): the phone opens a connection with
+`ModuleSession.openBulk()`, and on the PC `ModuleHost` hands it to the one registered
+`IBulkModule`. Feature code still never creates sockets. A failed transfer does not
+disable the module. Settings are not part of the contract: each app stores them and
+passes them to the module.
 
 `diagnostic` is an internal echo module that exercises both routes.
 
@@ -97,6 +103,16 @@ when a module first needs them.
 presentation commands. On Windows it injects through `IInputInjector` (`SendInput`), so
 tests never move the real cursor. On Android the logic is the plain JVM project
 `feature/input`, and its Compose screens are in `app/.../ui/input`.
+
+**Clipboard and files (checkpoint 2B).** One `sync` module (PROTOCOL.md §10). Windows
+reaches the clipboard through `IClipboard` (`WpfClipboard`,
+`AddClipboardFormatListener`), so tests never touch the real one, and saves to
+`%USERPROFILE%\Downloads\PolyDock` unless changed. On Android the logic is the plain JVM
+project `feature/sync`; MediaStore and the clipboard are in `app/.../data/SyncPlatform.kt`
+and the screen in `app/.../ui/sync`. Android reads the clipboard only while the app has
+focus; it can write the PC's text while the connection service runs. Images, URLs as a
+separate type, the share sheet, the Quick Settings tile, the drop zone and resume are
+still to do (Phase 3).
 
 **Reconnect (Android).** A live session that drops is retried with waits of 1, 2, 4, 8,
 16 and then 30 seconds, at most 8 times. A session that lasted 10 seconds resets the
@@ -116,8 +132,8 @@ disconnect cancels, and switching Wi-Fi/USB retries at once.
 | 7 | tablet | datagram up | `InjectSyntheticPointerInput` (`PT_PEN`) | `MotionEvent` stylus axes | 3 |
 | 8 | webcam | datagram up | MF H.264 decode, `MFCreateVirtualCamera` | CameraX, `MediaCodec` | 6 |
 | 9 | display | datagram both | DXGI duplication, MF encode, `PT_TOUCH` | `MediaCodec`, `SurfaceView` | 6 |
-| 10 | clipboard | control + bulk | `AddClipboardFormatListener` | share action, QS tile | 3 |
-| 11 | fileshelf | control + bulk | drop zone, resumable writes | share sheet | 3 |
+| 10 | clipboard (in `sync`) | control | text (done); images (not built) | buttons, foreground sync (done); share action, QS tile (not built) | 2B, 3 |
+| 11 | fileshelf (in `sync`) | control + bulk | picker, verified writes (done); drop zone, resume (not built) | picker, MediaStore (done); share sheet (not built) | 2B, 3 |
 | 12 | notifications | control | WinRT toasts | `NotificationListenerService` | 3 |
 | 13 | media | control + bulk | SMTC session manager, `IAudioSessionManager2` | Compose sliders | 2 |
 

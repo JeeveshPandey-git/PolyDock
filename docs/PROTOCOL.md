@@ -155,6 +155,7 @@ message Envelope {
     // Feature messages are added from field 100 in the phase that implements them.
     DiagnosticEcho diagnostic = 100;  // internal echo: { bool reply, bytes data }
     InputMessage input = 101;         // section 9
+    SyncMessage sync = 102;           // section 10
   }
 }
 ```
@@ -163,8 +164,7 @@ Input that must not be lost (key down/up, mouse buttons, gestures, typed text) g
 over `CONTROL`. The PC releases everything held if the session drops or no `Ping`
 arrives for 6 seconds.
 
-Bulk transfers send a header (ID, name, size, SHA-256, resume offset) and then raw
-chunks of up to 64 KiB.
+Files are described on `CONTROL` and their bytes travel on `BULK` (section 10).
 
 ## 6. Datagram format
 
@@ -332,3 +332,74 @@ is an `InputMessage` on `CONTROL`, so a button or key release cannot be lost.
 - Presentation commands press Page Down, Page Up, F5, Esc, B and W in the focused window.
 
 Golden values: `protocol/testvectors/input-v1.properties`.
+
+## 10. Clipboard and file transfer (module `sync`)
+
+Messages are `SyncMessage` on `CONTROL` (`Envelope` field 102); file bytes go over `BULK`.
+Both are TLS. The change is additive, so `protocolVersion` stays 1.
+
+| `SyncMessage.event` | Direction | Content |
+|---|---|---|
+| `state` | PC to phone | `clipboard_enabled`, `files_enabled`, capability flags: clipboard 1, files 2 |
+| `clipboard` | both | `text`, `sequence`, `sha256` of the exact UTF-8 bytes |
+| `offer` | sender | `transfer_id`, `name`, `size`, `mime_type`, `sha256` |
+| `answer` | receiver | `transfer_id`, `accept`, `reason` |
+| `progress` | receiver | `transfer_id`, `bytes_received` |
+| `complete` | receiver | `transfer_id`, `ok`, `reason` |
+| `cancel` | either | `transfer_id`, `reason` |
+
+The PC sends `state` when a session starts and when a switch changes.
+
+### 10.1 Clipboard
+
+- Text only, at most 262,144 bytes of UTF-8. Larger or empty text, or a wrong hash, is ignored.
+- `sequence` increases with each item a sender sends. A receiver ignores a value that is
+  not greater than the last one it saw in the session.
+- Echo guard: each side remembers the hash of the last item synced in either direction,
+  with CRLF treated as LF, and does not send that item again by itself. A button press
+  sends it regardless.
+- The PC does not send content that Windows apps mark
+  `ExcludeClipboardContentFromMonitorProcessing`. Android does not automatically send
+  clips marked sensitive.
+
+### 10.2 File transfer
+
+- Phone transfer IDs are odd, PC transfer IDs are even.
+- The phone opens the `BULK` connection in both directions, after an accepting `answer`.
+  If a download connection reaches the PC before the `answer`, opening it accepts.
+- At most 4 GiB a file and 16 active transfers a session.
+- The PC accepts phone files by itself while file transfer is on. The phone asks its user.
+- The receiver writes to a temporary file, checks the size and SHA-256, and only then
+  publishes the file. Any failure, cancel or disconnect deletes the temporary file.
+- An unanswered PC offer expires after 2 minutes. An accepted transfer whose `BULK`
+  connection does not arrive, or that moves nothing for 30 seconds, is stopped.
+- No resume. Resume belongs to the file shelf work.
+
+### 10.3 BULK framing
+
+After authentication the phone sends a 16-byte header:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u32 | magic `0x50444246` ("PDBF") |
+| 4 | u8 | direction: 1 upload (phone to PC), 2 download |
+| 5 | u8 x 3 | zero |
+| 8 | u64 | transfer ID |
+
+The file's sender then writes chunks, each a `u32` length (1 to 65,536) followed by that
+many bytes, and ends with a zero length. The receiver closes first; the sender waits for
+that, so the tail is not cut off.
+
+### 10.4 File names
+
+Both sides clean a received name in the same way:
+
+1. Keep what follows the last `/` or `\`.
+2. Drop control and format characters; replace `< > : " | ? *` with `_`.
+3. Trim leading spaces and trailing dots and spaces. An empty result becomes `file`.
+4. Prefix `_` to a Windows reserved device name, with or without an extension.
+5. Cut to 150 UTF-16 units, keeping an extension of up to 20.
+
+An existing file is never overwritten.
+
+Golden values: `protocol/testvectors/sync-v1.properties`.

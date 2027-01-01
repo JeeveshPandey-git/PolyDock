@@ -13,8 +13,8 @@ Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.js
 |---|---|---|
 | 0 | Blueprint and versioning | Approved |
 | 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | Complete: verified on Windows and Android by the owner, tagged `v0.1.0-alpha`. Phone mDNS and camera QR still need a device |
-| 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | 2A (touchpad, keyboard, presentation commands; `PROTOCOL.md` section 9) written, awaiting the owner's build and live test. Laser pointer, macro pad and media not started |
-| 3 | Clipboard, file shelf, notifications, drawing tablet | Not started |
+| 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | 2A (touchpad, keyboard, presentation commands; `PROTOCOL.md` section 9) built, unit tested, live tested on the emulator and committed. 2B (clipboard and file sync; section 10), moved forward from Phase 3 by the owner, reported working by the owner on 2027-01-01; file transfer over USB not yet tested. Laser pointer, macro pad and media not started |
+| 3 | Clipboard, file shelf, notifications, drawing tablet | Text clipboard and basic file transfer are in 2B. The rest not started |
 | 4 | PC microphone, PC speaker | Not started |
 | 5 | Multi-mode controller and layout editor | Not started |
 | 6 | Webcam, second monitor, release packaging | Not started |
@@ -64,6 +64,11 @@ version.json  scripts/  protocol/  windows-server/  android-client/  docs/
 8. Release all held keys, mouse buttons, pen, touch and controller state when a
    session drops.
 9. Add golden test vectors in `protocol/testvectors` for every binary layout.
+
+## Known issues
+
+- 2A: with the 3 second delay, "Send text" into Notepad repeats the last letter of the
+  second word. Minor; leave it until the owner asks.
 
 ## Out of scope
 

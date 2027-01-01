@@ -445,6 +445,8 @@ public sealed partial class PolyDockServer
             return;
         }
 
+        if (await _modules.HandleBulkAsync(session, connection.Stream, ended)) return;
+
         var one = new byte[1];
         await connection.Stream.ReadAtLeastAsync(one, 1, throwOnEndOfStream: false, ended);
     }

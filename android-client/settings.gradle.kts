@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "PolyDock"
-include(":app", ":core:module", ":core:protocol", ":core:transport", ":feature:input")
+include(":app", ":core:module", ":core:protocol", ":core:transport", ":feature:input", ":feature:sync")

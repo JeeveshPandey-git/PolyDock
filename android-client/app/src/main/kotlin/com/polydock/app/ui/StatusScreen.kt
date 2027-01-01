@@ -30,6 +30,9 @@ fun StatusScreen(model: MainViewModel, connection: ConnectionState) {
                 Button(onClick = { model.show(Screen.Presenter) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Presentation remote")
                 }
+                Button(onClick = { model.show(Screen.Sync) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Clipboard & Files")
+                }
                 Panel {
                     Fact("Connected to", connection.pcName)
                     Fact("Transport", "${transport(connection.usb)} · ${connection.address}")

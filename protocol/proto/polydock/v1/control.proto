@@ -25,6 +25,7 @@ message Envelope {
     // Feature messages are added from field 100 in the phase that implements them.
     DiagnosticEcho diagnostic = 100;
     InputMessage input = 101;
+    SyncMessage sync = 102;
   }
 }
 
@@ -155,6 +156,70 @@ message InputReleaseAll {}
 message InputState {
   bool enabled = 1;  // false while the PC's safety toggle is off
   uint32 capabilities = 2;  // InputCapability bits
+}
+
+// ---- Clipboard and file sync: module "sync" (PROTOCOL.md section 10) ----
+// File bytes travel on a BULK connection, never here.
+
+message SyncMessage {
+  oneof event {
+    SyncState state = 1;
+    ClipboardText clipboard = 2;
+    FileOffer offer = 3;
+    FileAnswer answer = 4;
+    FileProgress progress = 5;  // receiver to sender
+    FileComplete complete = 6;  // receiver to sender
+    FileCancel cancel = 7;      // either side
+  }
+}
+
+// Bit flags, combined in SyncState.capabilities.
+enum SyncCapability {
+  SYNC_CAPABILITY_NONE = 0;
+  SYNC_CAPABILITY_CLIPBOARD = 1;
+  SYNC_CAPABILITY_FILES = 2;
+}
+
+message SyncState {
+  bool clipboard_enabled = 1;
+  bool files_enabled = 2;
+  uint32 capabilities = 3;  // SyncCapability bits
+}
+
+message ClipboardText {
+  string text = 1;      // at most 262144 bytes of UTF-8
+  uint64 sequence = 2;  // increases per sender within a session, starting above 0
+  bytes sha256 = 3;     // of the UTF-8 text exactly as sent
+}
+
+message FileOffer {
+  uint64 transfer_id = 1;  // odd from the phone, even from the PC
+  string name = 2;         // untrusted: the receiver sanitises it
+  uint64 size = 3;
+  string mime_type = 4;
+  bytes sha256 = 5;
+}
+
+message FileAnswer {
+  uint64 transfer_id = 1;
+  bool accept = 2;
+  string reason = 3;
+}
+
+message FileProgress {
+  uint64 transfer_id = 1;
+  uint64 bytes_received = 2;
+}
+
+message FileComplete {
+  uint64 transfer_id = 1;
+  bool ok = 2;  // true only after the SHA-256 matched and the file was saved
+  string reason = 3;
+}
+
+message FileCancel {
+  uint64 transfer_id = 1;
+  string reason = 2;
 }
 
 // ---- Session setup (PROTOCOL.md section 4) ----

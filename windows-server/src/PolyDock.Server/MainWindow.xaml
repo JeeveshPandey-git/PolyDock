@@ -162,6 +162,65 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="Clipboard and files">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,12,0,0" DataContext="{Binding Sync}">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Heading}" Text="Clipboard" />
+                                <CheckBox Content="Sync copied text with connected phones"
+                                          IsChecked="{Binding ClipboardEnabled}" />
+                                <Button Content="Send PC clipboard now" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        Command="{Binding SendClipboardCommand}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Heading}" Text="Files" />
+                                <CheckBox Content="Allow file transfers (files from paired phones are saved automatically)"
+                                          IsChecked="{Binding FilesEnabled}" />
+                                <TextBlock Style="{StaticResource Value}" Margin="0,8,0,0" Opacity="0.65"
+                                           Text="{Binding ReceiveFolder, Mode=OneWay}" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Send file to phone…" Style="{DynamicResource AccentButtonStyle}"
+                                            Command="{Binding SendFileCommand}" />
+                                    <Button Content="Open Folder" Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" />
+                                    <Button Content="Change folder…" Margin="8,0,0,0" Command="{Binding ChangeFolderCommand}" />
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Value}" Margin="0,8,0,0" Text="{Binding Notice}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Heading}" Text="Recent transfers" />
+                                <TextBlock Text="None yet." Opacity="0.65"
+                                           Visibility="{Binding HasNoTransfers, Converter={StaticResource Visible}}" />
+                                <ItemsControl ItemsSource="{Binding Transfers}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,10">
+                                                <Button DockPanel.Dock="Right" Content="Cancel" Margin="12,0,0,0"
+                                                        IsEnabled="{Binding CanCancel}"
+                                                        Command="{Binding DataContext.CancelCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Detail}" Opacity="0.65" />
+                                                    <ProgressBar Height="4" Margin="0,4,0,0" Maximum="100"
+                                                                 Value="{Binding Percent, Mode=OneWay}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="Settings and About">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,12,0,0">

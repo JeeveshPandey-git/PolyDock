@@ -4,6 +4,10 @@ import com.polydock.protocol.DatagramHeader
 import com.polydock.protocol.StreamType
 import com.polydock.protocol.v1.Envelope
 import com.polydock.protocol.v1.FeatureState
+import java.io.Closeable
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 /** Whether this side can run a feature, and if not, why. */
 data class FeatureAvailability(
@@ -20,6 +24,15 @@ data class FeatureAvailability(
         fun unavailable(reason: String, setupGuideId: String? = null) =
             FeatureAvailability(FeatureState.FEATURE_STATE_UNAVAILABLE, reason, setupGuideId)
     }
+}
+
+/** An authenticated BULK connection to the PC, for file bytes. */
+class BulkConnection(
+    val input: InputStream,
+    val output: OutputStream,
+    private val resource: Closeable,
+) : Closeable {
+    override fun close() = resource.close()
 }
 
 /** The connected PC, as a module sees it. Modules never see sockets. */
@@ -41,6 +54,9 @@ interface ModuleSession {
         offset: Int,
         length: Int,
     )
+
+    /** Blocks while connecting. The caller closes it. */
+    fun openBulk(): BulkConnection = throw IOException("This session has no bulk channel.")
 }
 
 /** Never pass keys, PINs, clipboard text, keystrokes or notification text to a log. */
