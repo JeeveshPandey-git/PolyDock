@@ -77,6 +77,16 @@
 
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
+                                <TextBlock Style="{StaticResource Heading}" Text="Virtual gamepad" />
+                                <TextBlock Style="{StaticResource Value}" Margin="0,0,0,6"
+                                           Text="{Binding GamepadStatus, Mode=OneWay}" />
+                                <CheckBox Content="Allow paired phones to act as an Xbox 360 controller"
+                                          IsChecked="{Binding GamepadEnabled}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
                                 <TextBlock Style="{StaticResource Heading}" Text="This PC" />
                                 <DockPanel Style="{StaticResource Row}">
                                     <TextBlock Style="{StaticResource Label}" Text="Server" />

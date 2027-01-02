@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Sockets;
 using PolyDock.Server.Modules;
+using PolyDock.Server.Modules.Gamepad;
 using PolyDock.Server.Modules.Input;
 using PolyDock.Server.Modules.Sync;
 using PolyDock.Server.Transport;
@@ -16,6 +17,7 @@ public sealed class AppHost : IAsyncDisposable
     private readonly ServerIdentity _identity;
     private readonly AdbReverse _adb;
     private readonly InputModule _input;
+    private readonly GamepadModule _gamepad;
     private DnsSdAdvertiser? _advertiser;
     private CancellationTokenSource? _usbStop;
     private Task _usbTask = Task.CompletedTask;
@@ -32,6 +34,8 @@ public sealed class AppHost : IAsyncDisposable
         Modules.Register(new DiagnosticModule());
         _input = new InputModule(new SendInputInjector(), Settings.InputEnabled);
         Modules.Register(_input);
+        _gamepad = new GamepadModule(new ViGEmBackend(), Settings.GamepadEnabled);
+        Modules.Register(_gamepad);
         Sync = new SyncModule(
             clipboard, ReceiveFolder, Settings.ClipboardSyncEnabled, Settings.FileTransferEnabled);
         Modules.Register(Sync);
@@ -89,6 +93,8 @@ public sealed class AppHost : IAsyncDisposable
             return;
         }
 
+        // Checks for the driver now, so the window can say if it is missing.
+        _ = Modules.InitializeAsync().AsTask();
         _ = AdvertiseAsync();
         if (Settings.UsbModeEnabled) ApplyUsbMode();
     }
@@ -138,6 +144,38 @@ public sealed class AppHost : IAsyncDisposable
         Save(Settings with { InputEnabled = enabled });
         // Releasing held input happens before this returns; telling the phones follows.
         _ = _input.SetEnabledAsync(enabled).AsTask();
+    }
+
+    public void SetGamepadEnabled(bool enabled)
+    {
+        if (enabled == Settings.GamepadEnabled) return;
+        Save(Settings with { GamepadEnabled = enabled });
+        // Controllers are unplugged before this returns; telling the phones follows.
+        _ = _gamepad.SetEnabledAsync(enabled).AsTask();
+    }
+
+    public string GamepadStatus
+    {
+        get
+        {
+            if (!Settings.GamepadEnabled) return "Input disabled: no virtual controller is plugged in";
+            if (Modules.Availability(GamepadModule.ModuleId) is { CanRun: false, Reason: var failure }
+                && IsRunning && Sessions.Snapshot().Count > 0)
+            {
+                return $"Unavailable: {failure}";
+            }
+
+            var driver = _gamepad.Driver;
+            // The reason is null until the driver has been checked.
+            if (!driver.Available && driver.Reason is not null)
+            {
+                return $"{driver.Reason}. Install ViGEmBus to use a phone as a gamepad.";
+            }
+
+            var count = _gamepad.AttachedCount;
+            if (count > 0) return $"Connected: {count} virtual Xbox 360 controller{(count == 1 ? "" : "s")}";
+            return driver.Available ? "Ready" : "Waiting for a phone";
+        }
     }
 
     public void SetSyncEnabled(bool clipboard, bool files)

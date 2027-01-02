@@ -36,6 +36,7 @@ internal class Vectors private constructor(fileName: String) {
         val auth by lazy { Vectors("auth-v1.properties") }
         val input by lazy { Vectors("input-v1.properties") }
         val sync by lazy { Vectors("sync-v1.properties") }
+        val gamepad by lazy { Vectors("gamepad-v1.properties") }
         val names = listOf("pointer", "video", "keepalive")
     }
 }

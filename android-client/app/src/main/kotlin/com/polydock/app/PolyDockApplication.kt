@@ -17,6 +17,7 @@ import com.polydock.app.data.DeviceProfile
 import com.polydock.app.data.KeystoreSecretBox
 import com.polydock.app.discovery.NsdDiscovery
 import com.polydock.app.ui.Permissions
+import com.polydock.gamepad.GamepadModule
 import com.polydock.input.InputModule
 import com.polydock.module.DiagnosticModule
 import com.polydock.module.ModuleHost
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class PolyDockApplication : Application() {
     val phone: PhoneInfo by lazy { DeviceProfile.load(this) }
     val input = InputModule()
+    val gamepad = GamepadModule()
     val clipboard: AndroidClipboard by lazy { AndroidClipboard(this) }
     val syncState = MutableStateFlow(SyncState())
     val sync: SyncModule by lazy {
@@ -60,6 +62,7 @@ class PolyDockApplication : Application() {
         ModuleHost { Log.w("PolyDock", it) }.apply {
             register(DiagnosticModule())
             register(input)
+            register(gamepad)
             register(sync)
         }
     }

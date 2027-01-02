@@ -6,6 +6,12 @@ All notable changes to PolyDock are recorded here. Add notes under **Unreleased*
 ## [Unreleased]
 
 ### Added
+- Virtual gamepad (checkpoint 2C): a landscape Xbox-style controller on the phone that
+  drives a virtual Xbox 360 controller on the PC through ViGEmBus, with rumble sent back
+  as phone vibration. The PC has an on/off switch, works without the driver installed,
+  and unplugs the controller on disconnect, toggle-off or stop.
+- `CONTROLLER_STATE` datagrams and `GamepadMessage` control messages, with golden vectors
+  in `protocol/testvectors/gamepad-v1.properties`.
 - Clipboard and file sync (checkpoint 2B): two-way text clipboard with loop suppression,
   and two-way file transfer with SHA-256 verification, progress and cancel. The PC saves
   to `Downloads\PolyDock` (changeable) and the phone to `Download/PolyDock`.
@@ -32,6 +38,9 @@ All notable changes to PolyDock are recorded here. Add notes under **Unreleased*
 - `docs/SECURITY_REVIEW.md`.
 
 ### Changed
+- Roadmap: Second Monitor, Notification Mirroring & Quick Reply and the Drag-and-Drop
+  File Shelf are cut.
+- The Android activity handles rotation itself instead of being recreated.
 - The Android paired PC file also stores the UDP port; older files still load.
 
 ### Known issues

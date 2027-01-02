@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.polydock.app.ui.gamepad.GamepadScreen
 import com.polydock.app.ui.input.KeyboardScreen
 import com.polydock.app.ui.input.PresenterScreen
 import com.polydock.app.ui.input.TouchpadScreen
@@ -72,6 +73,7 @@ fun PolyDockApp(model: MainViewModel = viewModel()) {
                 Screen.Touchpad -> TouchpadScreen(model)
                 Screen.Keyboard -> KeyboardScreen(model)
                 Screen.Presenter -> PresenterScreen(model)
+                Screen.Gamepad -> GamepadScreen(model)
                 Screen.Sync -> SyncScreen(model)
             }
         }

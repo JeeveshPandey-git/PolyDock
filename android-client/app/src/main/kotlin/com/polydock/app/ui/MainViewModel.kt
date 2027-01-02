@@ -45,6 +45,8 @@ sealed interface Screen {
 
     data object Presenter : Control
 
+    data object Gamepad : Control
+
     data object Sync : Control
 }
 
@@ -57,6 +59,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val discoveryFailed = app.discovery.failed
     val phone get() = app.phone
     val input = app.input
+    val gamepad = app.gamepad
     val sync get() = app.sync
     val syncState = app.syncState
 

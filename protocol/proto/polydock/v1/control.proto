@@ -26,6 +26,7 @@ message Envelope {
     DiagnosticEcho diagnostic = 100;
     InputMessage input = 101;
     SyncMessage sync = 102;
+    GamepadMessage gamepad = 103;
   }
 }
 
@@ -220,6 +221,50 @@ message FileComplete {
 message FileCancel {
   uint64 transfer_id = 1;
   string reason = 2;
+}
+
+// ---- Virtual gamepad: module "gamepad" (PROTOCOL.md section 11) ----
+// State snapshots are CONTROLLER_STATE datagrams (section 6.1).
+
+message GamepadMessage {
+  oneof event {
+    GamepadAttach attach = 1;  // phone to PC
+    GamepadDetach detach = 2;  // phone to PC
+    GamepadStatus status = 3;  // PC to phone
+    GamepadRumble rumble = 4;  // PC to phone
+  }
+}
+
+message GamepadAttach {}
+
+message GamepadDetach {}
+
+// Bit flags, combined in GamepadStatus.capabilities.
+enum GamepadCapability {
+  GAMEPAD_CAPABILITY_NONE = 0;
+  GAMEPAD_CAPABILITY_XBOX360 = 1;
+  GAMEPAD_CAPABILITY_RUMBLE = 2;
+}
+
+enum GamepadDriverState {
+  GAMEPAD_DRIVER_STATE_UNSPECIFIED = 0;
+  GAMEPAD_DRIVER_STATE_READY = 1;
+  GAMEPAD_DRIVER_STATE_ATTACHED = 2;
+  GAMEPAD_DRIVER_STATE_DRIVER_MISSING = 3;
+  GAMEPAD_DRIVER_STATE_DISABLED = 4;
+  GAMEPAD_DRIVER_STATE_ERROR = 5;
+}
+
+message GamepadStatus {
+  GamepadDriverState state = 1;
+  bool enabled = 2;  // false while the PC's safety toggle is off
+  uint32 capabilities = 3;  // GamepadCapability bits
+  string reason = 4;
+}
+
+message GamepadRumble {
+  uint32 large_motor = 1;  // 0 to 255
+  uint32 small_motor = 2;  // 0 to 255
 }
 
 // ---- Session setup (PROTOCOL.md section 4) ----

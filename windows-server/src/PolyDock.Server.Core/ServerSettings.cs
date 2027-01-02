@@ -16,6 +16,9 @@ public sealed record ServerSettings
     /// <summary>The safety toggle for touchpad, keyboard and presentation control.</summary>
     public bool InputEnabled { get; init; } = true;
 
+    /// <summary>The safety toggle for the virtual gamepad.</summary>
+    public bool GamepadEnabled { get; init; } = true;
+
     public bool ClipboardSyncEnabled { get; init; } = true;
 
     public bool FileTransferEnabled { get; init; } = true;

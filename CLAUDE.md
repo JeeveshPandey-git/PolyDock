@@ -1,6 +1,9 @@
 # PolyDock: working rules for AI and human contributors
 
-PolyDock is an Android-to-Windows companion suite with 13 features.
+PolyDock is an Android-to-Windows companion suite. Three of the original 13 features
+(Second Monitor, Notification Mirroring & Quick Reply, Drag-and-Drop File Shelf) were cut by
+the owner on 2027-01-01. The remaining hardware-peripheral modules are Gamepad, PC Audio /
+Mic and Webcam; small zero-driver utilities may be added later.
 Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.json`.
 
 - Android package: `com.polydock.app`
@@ -13,11 +16,11 @@ Display string: `PolyDock v<versionName> ("<codename>")`, read from `/version.js
 |---|---|---|
 | 0 | Blueprint and versioning | Approved |
 | 1 | Backbone: scaffolding, protocol + tests, discovery, pairing, USB, service, tray, About | Complete: verified on Windows and Android by the owner, tagged `v0.1.0-alpha`. Phone mDNS and camera QR still need a device |
-| 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer | 2A (touchpad, keyboard, presentation commands; `PROTOCOL.md` section 9) built, unit tested, live tested on the emulator and committed. 2B (clipboard and file sync; section 10), moved forward from Phase 3 by the owner, reported working by the owner on 2027-01-01; file transfer over USB not yet tested. Laser pointer, macro pad and media not started |
-| 3 | Clipboard, file shelf, notifications, drawing tablet | Text clipboard and basic file transfer are in 2B. The rest not started |
-| 4 | PC microphone, PC speaker | Not started |
-| 5 | Multi-mode controller and layout editor | Not started |
-| 6 | Webcam, second monitor, release packaging | Not started |
+| 2 | Touchpad & keyboard, macro pad, presentation remote, media & volume mixer, clipboard, virtual gamepad | 2A (touchpad, keyboard, presentation commands; `PROTOCOL.md` section 9) and 2B (clipboard and file sync; section 10) built, tested on the emulator and committed; file transfer over USB not yet tested. 2C (virtual Xbox 360 gamepad; section 11), moved forward from Phase 5 by the owner, written on 2027-01-02: **not yet built or tested**. Laser pointer, macro pad and media not started |
+| 3 | Clipboard images and share sheet, drawing tablet | Text clipboard and basic file transfer are in 2B. The rest not started |
+| 4 | PC audio / microphone | Not started |
+| 5 | Further controller presets and layout editor | Only the fixed Xbox layout of 2C exists |
+| 6 | Webcam, release packaging | Not started |
 
 **Work one phase at a time. Never start the next phase without the owner's approval.**
 
@@ -73,7 +76,8 @@ version.json  scripts/  protocol/  windows-server/  android-client/  docs/
 ## Out of scope
 
 No power or privacy controls (lock, sleep, shutdown, Wake-on-LAN, ring phone) and no
-live PC hardware monitor. Only the 13 specified features.
+live PC hardware monitor. Cut from the roadmap: second monitor, notification mirroring and
+quick reply, and the drag-and-drop file shelf.
 
 ## Commands (valid from Phase 1)
 

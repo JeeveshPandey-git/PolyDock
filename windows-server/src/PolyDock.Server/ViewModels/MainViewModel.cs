@@ -178,6 +178,20 @@ public sealed class MainViewModel : ObservableObject
 
     public string InputStatus => _host.InputStatus;
 
+    /// <summary>The safety toggle for the virtual gamepad.</summary>
+    public bool GamepadEnabled
+    {
+        get => _host.Settings.GamepadEnabled;
+        set
+        {
+            _host.SetGamepadEnabled(value);
+            Raise();
+            Raise(nameof(GamepadStatus));
+        }
+    }
+
+    public string GamepadStatus => _host.GamepadStatus;
+
     public bool KeepRunningInTray
     {
         get => _host.Settings.KeepRunningInTray;
@@ -231,6 +245,7 @@ public sealed class MainViewModel : ObservableObject
     {
         // A module can be disabled on a network thread; this picks it up.
         Raise(nameof(InputStatus));
+        Raise(nameof(GamepadStatus));
         if (IsPairingOpen) RefreshPairing();
     }
 

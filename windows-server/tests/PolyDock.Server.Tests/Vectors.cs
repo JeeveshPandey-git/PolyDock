@@ -27,6 +27,8 @@ internal sealed class Vectors
 
     public static Vectors Sync { get; } = new("sync-v1.properties");
 
+    public static Vectors Gamepad { get; } = new("gamepad-v1.properties");
+
     public string Text(string key) => _values[key];
 
     public byte[] Bytes(string key) => Convert.FromHexString(_values[key]);

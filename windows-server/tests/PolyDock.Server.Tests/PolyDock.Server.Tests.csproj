@@ -10,6 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\PolyDock.Server.Modules.Gamepad\PolyDock.Server.Modules.Gamepad.csproj" />
     <ProjectReference Include="..\..\src\Modules\PolyDock.Server.Modules.Input\PolyDock.Server.Modules.Input.csproj" />
     <ProjectReference Include="..\..\src\Modules\PolyDock.Server.Modules.Sync\PolyDock.Server.Modules.Sync.csproj" />
     <ProjectReference Include="..\..\src\PolyDock.Server.Core\PolyDock.Server.Core.csproj" />

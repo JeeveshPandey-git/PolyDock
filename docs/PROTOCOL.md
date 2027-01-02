@@ -156,6 +156,7 @@ message Envelope {
     DiagnosticEcho diagnostic = 100;  // internal echo: { bool reply, bytes data }
     InputMessage input = 101;         // section 9
     SyncMessage sync = 102;           // section 10
+    GamepadMessage gamepad = 103;     // section 11
   }
 }
 ```
@@ -221,7 +222,7 @@ Maximum datagram: **1200 bytes**. Header 28 bytes, tag 16 bytes, payload up to 1
 | 0x02 | SPEAKER_AUDIO | down | one Opus packet |
 | 0x03 | WEBCAM_VIDEO | up | H.264 Annex B fragment |
 | 0x04 | DISPLAY_VIDEO | down | H.264 or HEVC Annex B fragment |
-| 0x05 | CONTROLLER_STATE | up | §6.1 |
+| 0x05 | CONTROLLER_STATE | up | §6.1 (stream id 0) |
 | 0x06 | POINTER_MOTION | up | §6.2 |
 | 0x07 | STYLUS | up | §6.3 |
 | 0x08 | TOUCH | up | §6.4 |
@@ -231,23 +232,23 @@ Maximum datagram: **1200 bytes**. Header 28 bytes, tag 16 bytes, payload up to 1
 
 The PC learns the phone's UDP address from the first datagram that authenticates.
 
-### 6.1 CONTROLLER_STATE (18 bytes + 2 per extra axis)
+### 6.1 CONTROLLER_STATE (16 bytes)
 
-A full snapshot, sent on change and at least 60 times a second. The PC neutralises the
-controller after 200 ms of silence.
+A full Xbox 360 style snapshot, sent on change and at least 60 times a second while the
+virtual controller is attached. The PC neutralises the controller after 200 ms of silence.
 
 | Offset | Type | Field |
 |---|---|---|
-| 0 | u32 | buttons |
-| 4 | i16 × 4 | left X, left Y, right X, right Y |
-| 12 | u16 × 2 | left trigger, right trigger |
-| 16 | u8 | hat: 0 neutral, 1 up, then clockwise to 8 |
-| 17 | u8 | extra axis count N |
-| 18 | i16 × N | extra axes (steering, pedals, throttle, yaw), order set by the profile |
+| 0 | u32 | sequence: rises by one per packet, never restarts within a session |
+| 4 | u16 | buttons |
+| 6 | u8 x 2 | left trigger, right trigger (0 to 255) |
+| 8 | i16 x 4 | left X, left Y, right X, right Y; right and up are positive |
 
-Button bits: 0 A/Cross, 1 B/Circle, 2 X/Square, 3 Y/Triangle, 4 LB/L1, 5 RB/R1,
-6 Back/Share, 7 Start/Options, 8 L3, 9 R3, 10 Guide/PS, 11 touchpad click,
-12–31 extra buttons. Axis signs: right and up are positive.
+Button bits, from 0: A, B, X, Y, LB, RB, Back, Start, Guide, LS, RS, D-pad Up, Down, Left,
+Right. Bit 15 is reserved: sent as zero, ignored on receipt.
+
+The PC drops a packet whose sequence is not newer than the last one seen in the session
+(serial number arithmetic, so a wrap is handled), including packets seen while detached.
 
 ### 6.2 POINTER_MOTION (8 bytes)
 
@@ -403,3 +404,30 @@ Both sides clean a received name in the same way:
 An existing file is never overwritten.
 
 Golden values: `protocol/testvectors/sync-v1.properties`.
+
+## 11. Virtual gamepad (module `gamepad`)
+
+State travels in `CONTROLLER_STATE` datagrams (section 6.1). Everything else is a
+`GamepadMessage` on `CONTROL` (`Envelope` field 103). The change is additive and the
+section 6.1 layout had never been implemented, so `protocolVersion` stays 1.
+
+| `GamepadMessage.event` | Direction | Content |
+|---|---|---|
+| `attach` | phone to PC | plug in this session's virtual Xbox 360 controller; repeating it is harmless |
+| `detach` | phone to PC | neutralise and unplug it |
+| `status` | PC to phone | `state`, `enabled` (the safety switch), capability flags, `reason` |
+| `rumble` | PC to phone | `large_motor`, `small_motor`, 0 to 255; both zero means stop |
+
+- Module ID: `gamepad`. Capability flags: Xbox 360 pad 1, rumble 2.
+- States: `READY` (driver present, nothing attached), `ATTACHED`, `DRIVER_MISSING`,
+  `DISABLED`, `ERROR`.
+- The PC sends `status` when a session starts, after `attach` and `detach`, when the switch
+  changes and when a missing driver appears.
+- The phone sends `attach` when its gamepad screen opens, and again on any `READY` while
+  the screen is open. On leaving it sends one neutral state packet, then `detach`.
+- The PC neutralises and unplugs the controller on `detach`, session end, the switch being
+  turned off and exit.
+- Rumble is forwarded at most about once every 30 ms. The latest value is always sent, so
+  a stop is never lost. The phone stops vibrating whenever the state is not `ATTACHED`.
+
+Golden values: `protocol/testvectors/gamepad-v1.properties`.

@@ -1,6 +1,10 @@
 # PolyDock architecture
 
-Status: Phase 0 blueprint, updated for Phase 2 checkpoint 2B. Versions checked on 2026-12-26.
+Status: Phase 0 blueprint, updated for Phase 2 checkpoint 2C. Versions checked on 2026-12-26.
+
+Roadmap (2027-01-01): second monitor, notification mirroring & quick reply, and the
+drag-and-drop file shelf are cut. Planned hardware-peripheral modules: gamepad (2C), PC
+audio / microphone and webcam, plus any small zero-driver utilities.
 
 ## 1. Overview
 
@@ -8,12 +12,12 @@ Status: Phase 0 blueprint, updated for Phase 2 checkpoint 2B. Versions checked o
 flowchart LR
   subgraph Phone["Android app (com.polydock.app)"]
     UI[Compose UI] --> HostA[Module host<br/>Foreground Service]
-    HostA --> ModA[13 feature modules]
+    HostA --> ModA[Feature modules]
     ModA --> TA[Transport]
   end
   subgraph PC["Windows app (PolyDock.Server)"]
     TB[Transport] --> HostB[Module host]
-    HostB --> ModB[13 feature modules]
+    HostB --> ModB[Feature modules]
     WPF[WPF tray UI] --> HostB
   end
   TA -- "TLS/TCP: control, bulk" --> TB
@@ -62,9 +66,8 @@ PolyDock/
 ```
 
 Module names (`<name>`): `input`, `macropad`, `presenter`, `media`, `clipboard`,
-`fileshelf`, `notifications`, `tablet`, `microphone`, `speaker`, `controller`,
-`webcam`, `display`. As built, `input` also holds the 2A presentation commands and `sync`
-holds the clipboard and file transfer of checkpoint 2B.
+`tablet`, `microphone`, `speaker`, `gamepad`, `webcam`. As built, `input` also holds the 2A
+presentation commands and `sync` holds the clipboard and file transfer of checkpoint 2B.
 
 ## 3. Module contract
 
@@ -114,6 +117,12 @@ focus; it can write the PC's text while the connection service runs. Images, URL
 separate type, the share sheet, the Quick Settings tile, the drop zone and resume are
 still to do (Phase 3).
 
+**Virtual gamepad (checkpoint 2C).** One `gamepad` module (PROTOCOL.md §11). Windows reaches
+the driver through `IGamepadBackend` (`ViGEmBackend`, Nefarius.ViGEm.Client), so tests need
+no driver. A missing ViGEmBus makes the module Degraded, not Unavailable, so it still runs,
+tells the phone why and notices a later installation. On Android the logic is the plain JVM
+project `feature/gamepad`; the screen and haptics are in `app/.../ui/gamepad`.
+
 **Reconnect (Android).** A live session that drops is retried with waits of 1, 2, 4, 8,
 16 and then 30 seconds, at most 8 times. A session that lasted 10 seconds resets the
 count. Refusals (authentication, certificate, version, protocol) are not retried. A manual
@@ -125,17 +134,15 @@ disconnect cancels, and switching Wi-Fi/USB retries at once.
 |---|---|---|---|---|---|
 | 1 | microphone | datagram up | Concentus decode, WASAPI render to virtual cable | `AudioRecord`, `MediaCodec` Opus | 4 |
 | 2 | speaker | datagram down | WASAPI loopback, Concentus encode | `MediaCodec` Opus, `AudioTrack` | 4 |
-| 3 | controller | datagram up | VIIPER, ViGEmBus, vJoy, `SendInput` | Compose canvas, sensors | 5 |
+| 3 | gamepad | control + datagram up | ViGEmBus Xbox 360 pad (done); other backends (not built) | Compose pad, haptics (done); editor, sensors (not built) | 2C, 5 |
 | 4 | macropad | control | `SendInput`, process launch, Core Audio, PowerShell | Compose grid | 2 |
 | 5 | input | control + datagram up | `SendInput` | multi-touch, IME | 2 |
 | 6 | presenter | control + datagram up | slide keys in `input` (done); laser overlay (not built) | buttons, timer (done); gyroscope (not built) | 2 |
 | 7 | tablet | datagram up | `InjectSyntheticPointerInput` (`PT_PEN`) | `MotionEvent` stylus axes | 3 |
 | 8 | webcam | datagram up | MF H.264 decode, `MFCreateVirtualCamera` | CameraX, `MediaCodec` | 6 |
-| 9 | display | datagram both | DXGI duplication, MF encode, `PT_TOUCH` | `MediaCodec`, `SurfaceView` | 6 |
-| 10 | clipboard (in `sync`) | control | text (done); images (not built) | buttons, foreground sync (done); share action, QS tile (not built) | 2B, 3 |
-| 11 | fileshelf (in `sync`) | control + bulk | picker, verified writes (done); drop zone, resume (not built) | picker, MediaStore (done); share sheet (not built) | 2B, 3 |
-| 12 | notifications | control | WinRT toasts | `NotificationListenerService` | 3 |
-| 13 | media | control + bulk | SMTC session manager, `IAudioSessionManager2` | Compose sliders | 2 |
+| 9 | clipboard (in `sync`) | control | text (done); images (not built) | buttons, foreground sync (done); share action, QS tile (not built) | 2B, 3 |
+| - | file transfer (in `sync`) | control + bulk | picker, verified writes (done) | picker, MediaStore (done) | 2B |
+| 10 | media | control + bulk | SMTC session manager, `IAudioSessionManager2` | Compose sliders | 2 |
 
 ## 5. Platform constraints that shape the design
 
@@ -143,14 +150,13 @@ disconnect cancels, and switching Wi-Fi/USB retries at once.
 |---|---|
 | `adb reverse` forwards stream sockets, not UDP | USB mode tunnels datagrams over dedicated TCP connections (PROTOCOL.md §7). Latency can spike under load because TCP retransmits and queues. |
 | USB mode needs USB debugging on, `adb.exe` on the PC, and sometimes a vendor USB driver | "Zero-driver" is not guaranteed for every phone. The setup guide must say so. |
-| ViGEmBus is retired (no further updates) | Backend order: VIIPER, then an already-installed ViGEmBus. VIIPER needs the `usbip-win2` driver. |
+| ViGEmBus is retired (no further updates) | 2C uses an already-installed ViGEmBus behind `IGamepadBackend`, so VIIPER can be added later. VIIPER needs the `usbip-win2` driver. |
 | VIIPER server is GPL-3.0, its client library MIT | Run the server as a separate process. Do not link `libVIIPER`. Review the licence before bundling it in an installer. |
 | `MFCreateVirtualCamera` needs Windows 11 (build 22000) | On Windows 10 the webcam module offers only the OBS Virtual Camera fallback. |
 | The virtual camera is a COM DLL registered in HKLM and loaded by Frame Server as Local Service | Native C++ DLL, admin rights at install, cross-account shared memory for frames. |
 | Android 17 blocks LAN access for apps targeting SDK 37 without `ACCESS_LOCAL_NETWORK` | Request it at first Wi-Fi setup. If denied, offer USB mode or the system service picker. |
 | Android 10+ blocks background clipboard reads | Phone-to-PC sync needs a foreground action: share, button, or a tile that opens a transparent activity. |
 | Microphone and camera foreground services must start while the app is visible | The user starts these features from the app; they cannot be started remotely by the PC. |
-| Android 15+ may hide one-time codes from notification listeners | Some mirrored notifications show redacted text. |
 | Windows blocks input injection into elevated windows from a normal process | Show a hint when an elevated window has focus. Do not run the server elevated by default. |
 | Windows 10 has no supported TLS 1.3 in SChannel | Require TLS 1.2 or later, with 1.3 used on Windows 11. |
 
@@ -164,10 +170,8 @@ Windows 10 1809 (build 17763, for synthetic pointer injection).
 
 | Driver | Used by | If missing |
 |---|---|---|
-| usbip-win2 + VIIPER, or ViGEmBus | controller (Xbox, PlayStation) | Gamepad presets disabled; keyboard/mouse presets still work |
-| vJoy (maintained fork) | controller (wheel, flight) | Offer mapping onto an Xbox pad |
+| ViGEmBus (VIIPER later) | gamepad | Gamepad reports "driver not detected"; other modules unaffected |
 | VB-Cable or Virtual Audio Driver | microphone | Module disabled with setup guide |
-| Virtual Display Driver | display | Module disabled with setup guide |
 | OBS Virtual Camera | webcam on Windows 10 | Module disabled with setup guide |
 
 ## 7. Security
@@ -177,8 +181,8 @@ Windows 10 1809 (build 17763, for synthetic pointer injection).
 - The PC listens on private networks only; the installer adds matching firewall rules.
 - Macros live on the PC. Approval is bound to a SHA-256 of the script, including the
   contents of any referenced script file, and is checked again before each run.
-- Received file names are sanitised and confined to the shelf folder.
-- Logs never contain keystrokes, clipboard contents, notification text or keys.
+- Received file names are sanitised and confined to the receive folder.
+- Logs never contain keystrokes, clipboard contents or keys.
 - A paired device can type on the PC, so the tray UI lists devices and can revoke them.
 
 ## 8. Performance rules
@@ -258,7 +262,7 @@ Notes:
 | Concentus | 2.2.2 | O |
 | Vortice.Direct3D11 / DXGI / MediaFoundation | 3.8.3 | O (MediaFoundation only) |
 | Viiper.Client | 0.10.1 | O |
-| Nefarius.ViGEm.Client (legacy backend) | pin in Phase 5 | U |
+| Nefarius.ViGEm.Client | 1.21.256 | O |
 | xunit.v3 | 4.0.4 | O |
 
 xunit.v3 4.x runs on Microsoft Testing Platform, so `global.json` must select that
